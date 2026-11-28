@@ -1,0 +1,39 @@
+PUTTING THE WEBSITE AND ADMISSIONS PORTAL ONLINE
+================================================
+This folder is the version to deploy. Do not run it with demo data; the live
+site makes its own first account (dos) with a temporary password.
+
+ALREADY TESTED (21-22 Nov 2026, on a real PostgreSQL database)
+- Database set-up, first Director account, no demo logins
+- Online and basic-phone applications, duplicate and double-submit handling
+- Admit / not admitted decisions, commitment fees, streams and houses
+- Printable lists: web, PDF, Word, Excel; signed print links
+- Staff accounts, access choices, switching accounts off, sign-in and access logs
+- Password-guessing lock, forced change of temporary passwords, form limits
+- Nightly backup and a full restore
+
+STILL TO TEST ON THE LIVE SERVICES (needs the school's accounts)
+- First build and start on Google Cloud Run
+- Neon database wake-up time
+- File uploads and backups saving to the Cloud Storage bucket
+- Real SMS (Africa's Talking, sender name BWERANYANGI) and email delivery
+- School domain portal.bweranyangigirls.sc.ug with https
+- Office desktop app connected to the live address
+- A busy-day check before parents get the link
+
+STEPS
+1. The school creates, with a school email address:
+   - a Google Cloud account with billing switched on (budget alert: $15/month)
+   - a Neon account, project "bweras", Postgres 17, region Frankfurt
+   - (for SMS) an Africa's Talking account; apply early for the sender name
+2. Install the Google Cloud command line on this PC:
+   https://cloud.google.com/sdk/docs/install
+3. Run deploy\setup-cloud.bat and answer its questions.
+   It stores every password in Google Secret Manager, never in these files.
+4. Sign in at <address>/portal/#/admissions as dos with the temporary password
+   from the logs, choose a new password, set fees and bank details,
+   then create the staff accounts.
+5. Connect the domain (see deploy\HOSTING-GUIDE.md, step 5).
+6. Updates later: deploy\deploy.bat. Busy days: deploy\season.bat on / off.
+
+Full details: deploy\HOSTING-GUIDE.md

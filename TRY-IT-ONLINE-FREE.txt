@@ -1,0 +1,103 @@
+TRY THE ADMISSIONS SITE ONLINE FOR FREE
+=======================================
+
+There are two ways. A needs no accounts and no card. B is the real hosting the school will use.
+
+
+A. FROM THIS PC - free, no accounts, no card (about 5 minutes once it has built)
+--------------------------------------------------------------------------------
+The LIVE site (no demo accounts) runs on this PC and gets a free public https address from
+Cloudflare, so anyone can apply from their phone. It is online only while the PC is on, connected,
+and the window is open. The address changes each time you start it.
+
+  1. Optional - email: switch on 2-Step Verification in your Google account, then create an
+     App password (search "App passwords" in your Google account). Copy the 16 letters.
+  2. Optional - SMS: sign up at https://account.africastalking.com, open the Sandbox app,
+     Settings > API Key, generate a key and copy it. Messages then show in the simulator
+     (https://developers.africastalking.com/simulator), not on real phones.
+  3. Double-click try-online-from-this-pc.bat (in 2-Go-Live-Ready-Tested).
+     The first time it asks for the Gmail address and app password, and the SMS key
+     (or answer no). It downloads Cloudflare's free tunnel program once, then builds the site
+     (10-20 minutes the first time, about a minute after that).
+  4. It prints the website, apply and staff sign-in addresses, and the first password for
+     username dos. The addresses are also saved in TRIAL-ADDRESS.txt.
+  5. Test as in step 7 of part B below. Press Enter in the window to take the site offline.
+     The trial data is kept in the folder data-trial for next time.
+
+
+B. GOOGLE CLOUD - the school's real hosting
+-------------------------------------------
+This puts the website, online admissions and the admissions office portal online with YOUR
+accounts, so you can test everything from real phones before the school's own set-up.
+It costs nothing:
+  - Google Cloud free trial: USD 300 of credit for 90 days. A card is needed to sign up, but
+    Google does NOT charge it during the trial and does NOT switch to paid by itself. When the
+    90 days end, the site simply stops.
+  - Neon (the database): free plan.
+  - Email: a Gmail account (free).
+  - SMS: Africa's Talking sandbox (free). Messages show in Africa's Talking's online simulator,
+    not on real phones. Real SMS needs a paid Africa's Talking account later.
+
+Allow about 1 hour. Use the folder 2-Go-Live-Ready-Tested.
+
+
+STEP 1 - Google Cloud (about 10 minutes)
+  1. Open https://console.cloud.google.com with your Google account and accept the free trial
+     (USD 300, 90 days).
+  2. Create a project. Pick a name that is unique, e.g. bweras-trial-2026.
+     Write down the PROJECT ID shown under the name.
+  3. Billing > Budgets & alerts > Create budget: USD 1 a month, email alerts at 50% and 100%.
+     (Just a safety net - the trial credit covers everything.)
+
+STEP 2 - Neon database (about 5 minutes)
+  1. Sign up at https://neon.tech (free plan).
+  2. Create a project: name bweras, Postgres 17, region AWS Europe Central (Frankfurt).
+  3. Click Connect and copy the connection string (postgresql://...). Keep that page open.
+
+STEP 3 - Email from Gmail (optional, about 5 minutes)
+  1. In your Google account, switch on 2-Step Verification.
+  2. Search "App passwords" in your Google account, create one called Bweranyangi.
+     Copy the 16-letter password. (Your normal Gmail password will NOT work.)
+
+STEP 4 - SMS sandbox (optional, about 5 minutes)
+  1. Sign up at https://account.africastalking.com and open the Sandbox app.
+  2. Settings > API Key: generate a key and copy it.
+
+STEP 5 - Install the Google Cloud command line (once)
+  Download and install from https://cloud.google.com/sdk/docs/install (Windows installer,
+  default options).
+
+STEP 6 - Run deploy\setup-cloud.bat
+  It asks:
+    Google Cloud project ID ............ your project ID from step 1
+    Website address parents will use ... type  auto
+    Send SMS through Africa's Talking .. yes (username: sandbox) or no
+    Send emails ........................ yes (your Gmail address, server smtp.gmail.com) or no
+  A browser opens for you to sign in to Google. Paste the Neon connection string, the SMS key
+  and the Gmail app password when asked (they are hidden as you paste and kept in Google
+  Secret Manager, never in the files).
+  The first time takes 15-20 minutes. At the end it prints:
+    - the website address (https://bweras-....run.app)
+    - the application page and the staff sign-in page
+    - username dos and its temporary password
+  Lost the password? Run deploy\first-password.bat.
+
+STEP 7 - Test it like a real admissions season
+  1. Sign in as dos and choose your own password. In the admissions settings, set the places,
+     closing dates, commitment fee and bank details.
+  2. Create an Admissions officer account for a second person (Staff accounts).
+  3. From a phone, apply as a parent: an S.1, an S.5 and a transfer, using your own email
+     and phone number as the parent's.
+  4. Check the received email in the parent's inbox, and the SMS in the Africa's Talking
+     simulator (https://developers.africastalking.com/simulator, enter the parent's number).
+  5. Admit, waiting-list and turn down applicants; check the emails, SMS and stream/house places.
+  6. Record a commitment fee receipt, print the admission lists (PDF, Word, Excel).
+  7. Office app: run make-desktop-installer.bat, enter the website address from step 6,
+     then install the .msi it makes and sign in.
+  Note: the site sleeps when nobody uses it; the first visit after a quiet spell takes 5-10
+  seconds. That is normal and keeps it free.
+
+AFTER THE TRIAL
+  Do nothing and it stops by itself when the 90 days end, or delete the project in the Google
+  Cloud console (IAM & Admin > Settings > Shut down). For the school's real set-up, run
+  setup-cloud.bat again with the school's own project ID and address.

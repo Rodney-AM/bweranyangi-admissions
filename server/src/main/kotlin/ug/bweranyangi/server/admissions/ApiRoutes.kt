@@ -1,0 +1,198 @@
+package ug.bweranyangi.server.admissions
+
+import ug.bweranyangi.server.common.clientIp
+import io.ktor.server.response.header
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.request.receive
+import io.ktor.server.response.respond
+import io.ktor.server.response.respondFile
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.route
+import ug.bweranyangi.server.AppConfig
+import ug.bweranyangi.server.auth.AuthService
+import ug.bweranyangi.server.auth.SignInSource
+import ug.bweranyangi.shared.account.AccessArea
+import io.ktor.server.plugins.origin
+import ug.bweranyangi.server.auth.bearerToken
+import ug.bweranyangi.server.auth.currentUser
+import ug.bweranyangi.shared.api.ApplicantGroup
+import ug.bweranyangi.shared.model.ApiError
+import ug.bweranyangi.shared.model.DecisionRequest
+import ug.bweranyangi.shared.model.AdmissionSettings
+import ug.bweranyangi.shared.model.AdmissionSettingsView
+import ug.bweranyangi.shared.model.FeeReceiptRequest
+import ug.bweranyangi.shared.model.NotifyRequest
+import ug.bweranyangi.shared.model.PlacementRequest
+import ug.bweranyangi.shared.model.PrintLink
+import ug.bweranyangi.shared.model.AllocateResult
+import ug.bweranyangi.shared.model.WalkInRequest
+import ug.bweranyangi.shared.account.UserProfile
+import ug.bweranyangi.server.common.BadRequestException
+import ug.bweranyangi.server.common.ForbiddenException
+import ug.bweranyangi.server.notify.ParentNotifier
+
+/**
+ * Admissions office REST API used by the Compose apps (Desktop, Web, Android, iOS).
+ * Only signed-in staff with the Admin (Director of Studies) or Admissions officer role may use it.
+ */
+fun Route.admissionsApi(service: AdmissionsService, config: AppConfig, auth: AuthService, notifier: ParentNotifier) {
+
+    route("/api/v1/applications") {
+        get {
+            if (!call.isStaff(config, auth)) return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            call.respond(service.list(call.group()))
+        }
+
+        get("/stats") {
+            if (!call.isStaff(config, auth)) return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            call.respond(service.stats(call.group()))
+        }
+
+        get("/{id}") {
+            if (!call.isStaff(config, auth)) return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val app = service.find(call.parameters["id"].orEmpty())
+                ?: return@get call.respond(HttpStatusCode.NotFound, ApiError("Application not found"))
+            call.respond(app)
+        }
+
+        // The uploaded result slip / report card. Signed-in staff, or a 30-minute link key (?t=…) so a browser tab can open it
+        get("/{id}/document") {
+            val allowed = call.isStaff(config, auth) || PrintTokens.user(call.request.queryParameters["t"]) != null
+            if (!allowed) return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val app = service.find(call.parameters["id"].orEmpty())
+                ?: return@get call.respond(HttpStatusCode.NotFound, ApiError("Application not found"))
+            val file = service.documentFile(app)
+                ?: return@get call.respond(HttpStatusCode.NotFound, ApiError("No document uploaded"))
+            // Shown in the browser (PDF viewer / picture), not downloaded
+            call.response.header(
+                io.ktor.http.HttpHeaders.ContentDisposition,
+                io.ktor.http.ContentDisposition.Inline.withParameter(io.ktor.http.ContentDisposition.Parameters.FileName, file.name).toString(),
+            )
+            call.response.header(io.ktor.http.HttpHeaders.CacheControl, "private, no-store")
+            call.respondFile(file)
+        }
+
+        post("/{id}/decision") {
+            if (!call.isStaff(config, auth)) return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<DecisionRequest>()
+            val by = call.currentUser(auth)?.fullName
+            val note = listOfNotNull(body.note?.takeIf { it.isNotBlank() }, by?.let { "Decision by $it" }).joinToString(" - ").ifBlank { null }
+            call.answer { service.decide(call.parameters["id"].orEmpty(), body.status, note, call.currentUser(auth), notifyParent = body.notifyParent) }
+        }
+
+        /** Record the bank receipt for the commitment fee (confirms the place) */
+        post("/{id}/fee") {
+            val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<FeeReceiptRequest>()
+            call.answer { service.recordFee(call.parameters["id"].orEmpty(), body, user) }
+        }
+
+        /** Move an admitted learner to another stream or house */
+        post("/{id}/placement") {
+            val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<PlacementRequest>()
+            call.answer { service.setPlacement(call.parameters["id"].orEmpty(), body.stream, body.house, user) }
+        }
+
+        /** Walk-in: a learner entered by the office, admitted straight away by default */
+        post("/walk-in") {
+            val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<WalkInRequest>()
+            call.answer { service.addWalkIn(body, user) }
+        }
+
+        /** Share the admitted learners of a class evenly across the streams the numbers need (Director of Studies) */
+        post("/balance-streams") {
+            val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            call.answer { service.balanceStreams(call.group().entryClass, user) }
+        }
+
+        /** Places full: everyone still waiting in the class becomes "not admitted" and is told (Director of Studies) */
+        post("/close-out") {
+            val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<NotifyRequest>()
+            call.answer { service.closeOut(call.group().entryClass, body.send, user) }
+        }
+
+        /** Place every admitted learner of the class who has no stream or house yet */
+        post("/allocate") {
+            call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            call.respond(AllocateResult(service.allocateMissing(call.group().entryClass)))
+        }
+
+        /** Send the admission SMS and email to the parent, or record that the office told them */
+        post("/{id}/notify") {
+            val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<NotifyRequest>()
+            call.answer { service.notify(call.parameters["id"].orEmpty(), body.send, user) }
+        }
+    }
+
+    /** Admissions overview dashboard figures */
+    get("/api/v1/admissions/metrics") {
+        call.staffUser(config, auth) ?: return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+        call.respond(service.metrics())
+    }
+
+    /** A short-lived key for opening printable lists in a new browser tab */
+    post("/api/v1/lists/token") {
+        val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+        call.respond(PrintLink(PrintTokens.issue(user), PrintTokens.VALID_MINUTES))
+    }
+
+    route("/api/v1/admission-settings") {
+        get {
+            if (!call.isStaff(config, auth)) return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            call.respond(settingsView(service.settings(), service, notifier, config))
+        }
+        post {
+            val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<AdmissionSettings>()
+            call.answer { settingsView(service.saveSettings(body, user), service, notifier, config) }
+        }
+    }
+}
+
+/** Responds with the result, 404 when nothing was found, or 400 / 403 with a readable message */
+private suspend inline fun <reified T : Any> ApplicationCall.answer(block: () -> T?) {
+    val result = try {
+        block()
+    } catch (e: BadRequestException) {
+        return respond(HttpStatusCode.BadRequest, ApiError(e.message ?: "Not allowed"))
+    } catch (e: ForbiddenException) {
+        return respond(HttpStatusCode.Forbidden, ApiError(e.message ?: "Not allowed"))
+    }
+    if (result == null) respond(HttpStatusCode.NotFound, ApiError("Application not found")) else respond(result)
+}
+
+/** A signed-in admissions staff account (the legacy shared code has no user, so it cannot record fees) */
+private fun ApplicationCall.staffUser(config: AppConfig, auth: AuthService): UserProfile? =
+    if (isStaff(config, auth)) currentUser(auth)?.takeIf { it.isAdmissionsStaff } else null
+
+private fun ApplicationCall.group(): ApplicantGroup =
+    ApplicantGroup.entries.firstOrNull { it.query == request.queryParameters["group"] } ?: ApplicantGroup.SeniorOne
+
+private fun ApplicationCall.isStaff(config: AppConfig, auth: AuthService): Boolean {
+    val token = bearerToken() ?: return false
+    if (!config.staffToken.isNullOrBlank() && token == config.staffToken) return true
+    val user = currentUser(auth) ?: return false
+    if (user.isAdmissionsStaff) return true
+    // A signed-in account without permission tried to reach applications: keep a record
+    if (request.local.uri.substringBefore('?') == "/api/v1/applications") {
+        auth.recordAccess(user, AccessArea.Admissions, SignInSource(clientIp(), request.headers[HttpHeaders.UserAgent]))
+    }
+    return false
+}
+
+private fun settingsView(s: AdmissionSettings, service: AdmissionsService, notifier: ParentNotifier, config: AppConfig) = AdmissionSettingsView(
+    settings = s,
+    smsEnabled = notifier.smsEnabled,
+    emailEnabled = notifier.emailEnabled,
+    trackUrl = service.trackUrl,
+    simulated = notifier.simulated,
+    demoMessagesUrl = if (notifier.simulated) config.publicUrl.trimEnd('/') + "/demo/messages" else null,
+)

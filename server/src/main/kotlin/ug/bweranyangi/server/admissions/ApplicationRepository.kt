@@ -1,0 +1,71 @@
+package ug.bweranyangi.server.admissions
+
+import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.sql.ResultRow
+import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.sql.update
+import ug.bweranyangi.server.db.ApplicationsTable
+import ug.bweranyangi.shared.api.BwerasJson
+import ug.bweranyangi.shared.model.Application
+import ug.bweranyangi.shared.model.EntryClass
+
+class ApplicationRepository(private val db: Database) {
+
+    fun save(app: Application): Application = transaction(db) {
+        val exists = ApplicationsTable.selectAll().where { ApplicationsTable.id eq app.id }.count() > 0
+        val json = BwerasJson.encodeToString(Application.serializer(), app)
+        if (exists) {
+            ApplicationsTable.update({ ApplicationsTable.id eq app.id }) {
+                it[entryClass] = app.entryClass.label
+                it[status] = app.status.name
+                it[feeStatus] = app.commitmentFee?.status?.name ?: "None"
+                it[fullName] = app.learner.fullName
+                it[district] = app.guardian.district
+                it[score] = app.score
+                it[admissionNumber] = app.admissionNumber
+                it[payload] = json
+                it[updatedAt] = app.updatedAt
+            }
+        } else {
+            ApplicationsTable.insert {
+                it[id] = app.id
+                it[entryClass] = app.entryClass.label
+                it[status] = app.status.name
+                it[feeStatus] = app.commitmentFee?.status?.name ?: "None"
+                it[fullName] = app.learner.fullName
+                it[district] = app.guardian.district
+                it[score] = app.score
+                it[admissionNumber] = app.admissionNumber
+                it[payload] = json
+                it[createdAt] = app.createdAt
+                it[updatedAt] = app.updatedAt
+            }
+        }
+        app
+    }
+
+    fun find(id: String): Application? = transaction(db) {
+        ApplicationsTable.selectAll().where { ApplicationsTable.id eq id }.firstOrNull()?.toApplication()
+    }
+
+    fun list(classes: Collection<EntryClass>): List<Application> = transaction(db) {
+        val labels = classes.map { it.label }
+        ApplicationsTable.selectAll()
+            .where { ApplicationsTable.entryClass inList labels }
+            .map { it.toApplication() }
+    }
+
+    fun count(): Long = transaction(db) { ApplicationsTable.selectAll().count() }
+
+    fun countAdmitted(cls: EntryClass): Int = transaction(db) {
+        ApplicationsTable.selectAll()
+            .where { (ApplicationsTable.entryClass eq cls.label) and (ApplicationsTable.admissionNumber.isNotNull()) }
+            .count().toInt()
+    }
+
+    private fun ResultRow.toApplication(): Application =
+        BwerasJson.decodeFromString(Application.serializer(), this[ApplicationsTable.payload])
+}

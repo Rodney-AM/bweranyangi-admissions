@@ -1,0 +1,77 @@
+package ug.bweranyangi.shared
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import ug.bweranyangi.shared.model.Application
+import ug.bweranyangi.shared.model.EntryClass
+import ug.bweranyangi.shared.model.Guardian
+import ug.bweranyangi.shared.model.Learner
+import ug.bweranyangi.shared.model.Ple
+import ug.bweranyangi.shared.model.PleResults
+import ug.bweranyangi.shared.validation.ApplicationValidator
+import ug.bweranyangi.shared.validation.SimpleDate
+
+class ValidatorTest {
+    private val today = SimpleDate(2026, 10, 30)
+
+    private fun s1(grades: List<String> = listOf("D1", "D2", "D1", "C3")) = Application(
+        id = "t1",
+        entryClass = EntryClass.S1,
+        learner = Learner("ATUHAIRE Precious", "2013-03-14", "Ugandan", "LIN2026S100001", null, "Anglican (Church of Uganda)"),
+        guardian = Guardian("Mr. TUMUSIIME Alex", "Father", "+256772300111", null, null, "Bushenyi", "Kizinda Village, Ishaka", "CM80012345ABCD"),
+        ple = PleResults("Bushenyi Junior School", "012345", "012345/007", 2025, Ple.subjects.zip(grades).toMap()),
+        createdAt = "2026-10-30T00:00:00Z",
+        updatedAt = "2026-10-30T00:00:00Z",
+    )
+
+    @Test fun pleAggregateAndDivision() {
+        val app = s1()
+        assertEquals(7, app.ple!!.aggregate)
+        assertEquals("1", app.ple!!.division)
+    }
+
+    @Test fun validS1Passes() = assertTrue(ApplicationValidator.validate(s1(), today).isValid)
+
+    @Test fun badPhoneFails() {
+        val app = s1().let { it.copy(guardian = it.guardian.copy(phone = "0772")) }
+        assertFalse(ApplicationValidator.validate(app, today).isValid)
+    }
+
+    @Test fun phoneNormalised() = assertEquals("+256772123456", ApplicationValidator.normalisePhone("0772 123 456"))
+
+    @Test
+    fun linIsExactly14LettersAndNumbers() {
+        fun withLin(lin: String) = s1().let { it.copy(learner = it.learner.copy(lin = lin)) }
+        fun linError(lin: String) = ApplicationValidator.validate(withLin(lin), today)["learner.lin"]
+        assertEquals(null, linError("U12FO221A12845"))
+        assertEquals(null, linError("u12fo221a12845"))
+        assertTrue(linError("U12FO221A1284") != null) // 13 characters
+        assertTrue(linError("U12FO221A128456") != null) // 15 characters
+        assertTrue(linError("U12FO221-12845") != null) // hyphen
+    }
+
+    @Test
+    fun parentNinIsRequiredAndStrict() {
+        fun withNin(nin: String?) = s1().let { it.copy(guardian = it.guardian.copy(nin = nin)) }
+        fun ninError(nin: String?) = ApplicationValidator.validate(withNin(nin), today)["guardian.nin"]
+        assertEquals(null, ninError("CM80012345ABCD"))
+        assertEquals(null, ninError("cf 8001 2345 abcd")) // spaces and small letters are tidied
+        assertTrue(ninError(null) != null) // required
+        assertTrue(ninError("") != null)
+        assertTrue(ninError("CX80012345ABCD") != null) // must start CM or CF
+        assertTrue(ninError("CM80012345ABC") != null) // 13 characters
+    }
+
+    @Test
+    fun passportOnlyWhenNoNin() {
+        fun withIds(nin: String?, passport: String?) = s1().let { it.copy(guardian = it.guardian.copy(nin = nin, passport = passport)) }
+        fun errors(nin: String?, passport: String?) = ApplicationValidator.validate(withIds(nin, passport), today).errors
+        assertTrue(errors(null, "A00123456").keys.none { it.startsWith("guardian.") })      // passport instead of NIN
+        assertTrue(errors(null, "pc 123456").keys.none { it.startsWith("guardian.") })      // tidied
+        assertTrue("guardian.passport" in errors(null, "A1"))                                // too short
+        assertTrue("guardian.nin" in errors(null, null))                                     // one of them is required
+        assertTrue("guardian.nin" in errors("CM123", "A00123456"))                           // a typed NIN must still be valid
+    }
+}

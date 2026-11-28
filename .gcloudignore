@@ -1,0 +1,16 @@
+# Files not uploaded to Google Cloud Build (same list as .dockerignore)
+.git
+.gitignore
+# Keep the cloud build upload small and free of local data
+**/build
+.gradle
+**/.gradle
+.kotlin
+data
+data-old*
+build-logs
+*.zip
+*.log
+.idea
+**/*.iml
+legacy

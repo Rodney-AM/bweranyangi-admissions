@@ -1,0 +1,43 @@
+# Render (https://render.com) - free hosting for a trial of the admissions site.
+# In Render: New > Blueprint, pick this repository; it reads this file.
+# You are asked once for DATABASE_URL: paste the Neon connection string (postgresql://...).
+services:
+  - type: web
+    name: bweranyangi-admissions
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    # Only production (main) goes live; develop and change/... branches never deploy
+    branch: main
+    autoDeploy: true
+    envVars:
+      - key: BWERAS_DEMO
+        value: "false"
+      # The free plan's disk is wiped on every restart: keep a copy of uploaded files in the database
+      - key: BWERAS_FILES_IN_DB
+        value: "true"
+      - key: BWERAS_DATA_DIR
+        value: /data/files
+      # The free plan has 512 MB of memory
+      - key: JAVA_OPTS
+        value: "-XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xmx280m -XX:MaxMetaspaceSize=140m -XX:ReservedCodeCacheSize=40m -Xss512k -Dfile.encoding=UTF-8"
+      - key: BWERAS_SIGNING_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      # Optional: email from Gmail (app password) - fill in under Environment in Render
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      # Optional: Africa's Talking (username "sandbox" for the free test account)
+      - key: AT_USERNAME
+        sync: false
+      - key: AT_API_KEY
+        sync: false

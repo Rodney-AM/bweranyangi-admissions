@@ -1,0 +1,16 @@
+# Keep the cloud build upload small and free of local data
+**/build
+.gradle
+**/.gradle
+.kotlin
+data
+data-old*
+build-logs
+*.zip
+*.log
+.idea
+**/*.iml
+legacy
+data-trial
+tools
+TRIAL-ADDRESS.txt

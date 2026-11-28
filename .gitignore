@@ -1,0 +1,27 @@
+# Gradle / Kotlin
+.gradle/
+build/
+.kotlin/
+local.properties
+*.iml
+.idea/
+.DS_Store
+
+# Local runtime data (dev database & uploaded documents)
+data/
+build-logs/
+
+# Legacy Next.js prototype
+legacy/nextjs-web/node_modules/
+legacy/nextjs-web/.next/
+.env
+.env.local
+
+# Free trial run from a PC (try-online-from-this-pc.bat)
+data-trial/
+tools/
+TRIAL-ADDRESS.txt
+
+# Exports and copies made on this computer
+*.zip
+_check*/

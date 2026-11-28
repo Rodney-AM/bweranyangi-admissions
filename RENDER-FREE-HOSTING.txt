@@ -1,0 +1,54 @@
+KEEP THE ADMISSIONS SITE ONLINE FOR FREE - RENDER + NEON
+=========================================================
+
+The LIVE site (no demo accounts) runs on Render's free plan, with its data in a free Neon
+database. It stays online without your PC, at one fixed address
+(https://bweranyangi-admissions.onrender.com or similar).
+
+What to expect on the free plan
+  - After 15 minutes with no visitors it sleeps; the next visitor waits about a minute while it
+    wakes. Step 6 keeps it awake.
+  - Uploaded result slips and photos are kept in the database, so they survive restarts.
+  - Free limits: Render 750 hours a month (enough for one site all month), Neon 1 GB of data.
+
+STEP 1 - GitHub (2 minutes)
+  Render builds the site from a private GitHub repository.
+  1. On https://github.com/new create a repository named bweranyangi-admissions, Private,
+     with nothing added (no README).
+  2. Tell Claude it is created - Claude puts the code in it.
+
+STEP 2 - Neon database (5 minutes)
+  1. Sign up at https://neon.tech (free plan).
+  2. Create a project: name bweras, Postgres 17, region AWS Europe Central (Frankfurt).
+  3. Click Connect and copy the connection string (postgresql://...).
+
+STEP 3 - Render (5 minutes, then about 15 minutes of building)
+  1. Sign up at https://render.com with "Continue with GitHub".
+  2. New > Blueprint. Allow Render to see the repository bweranyangi-admissions and pick it.
+  3. Render reads render.yaml and asks for:
+       DATABASE_URL ........ paste the Neon connection string
+       SMTP_HOST, SMTP_USER, SMTP_PASSWORD, AT_USERNAME, AT_API_KEY ... leave empty for now
+     Click Apply (Deploy Blueprint).
+  4. The first build takes about 15 minutes. When it says Live, the address is at the top of the
+     service page.
+
+STEP 4 - First sign-in
+  1. In Render, open the service > Logs, and search for:  temporary password
+  2. Open <address>/portal/#/admissions, sign in as dos with that password and choose your own.
+  3. Set up places, closing dates, commitment fee and bank details; create an Admissions officer
+     account under Staff accounts.
+
+STEP 5 - Email and SMS (optional, any time)
+  In Render: the service > Environment > edit:
+    Email (Gmail app password):  SMTP_HOST = smtp.gmail.com, SMTP_USER = your Gmail address,
+                                 SMTP_PASSWORD = the 16-letter app password
+    SMS (free test account):     AT_USERNAME = sandbox, AT_API_KEY = your sandbox key
+  Save; Render restarts the site with them (about 2 minutes).
+
+STEP 6 - Keep it awake (optional, free)
+  1. Sign up at https://cron-job.org (free).
+  2. Create a cron job: URL <address>/health, every 10 minutes.
+  The site then answers at once instead of after a minute's wait.
+
+UPDATES
+  Claude pushes changes to the GitHub repository; Render rebuilds and switches over by itself.

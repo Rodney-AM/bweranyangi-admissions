@@ -1,0 +1,95 @@
+package ug.bweranyangi.server.notify
+
+import java.time.Instant
+import org.slf4j.LoggerFactory
+import ug.bweranyangi.shared.model.AdmissionSettings
+import ug.bweranyangi.shared.model.Application
+import ug.bweranyangi.shared.model.NoticeChannel
+import ug.bweranyangi.shared.model.NoticeKind
+import ug.bweranyangi.shared.model.ParentMessages
+import ug.bweranyangi.shared.model.ParentNotice
+
+/**
+ * Sends the two parent messages by SMS and (when the parent gave an address) email:
+ * 1. application received - the moment the application is submitted;
+ * 2. admitted - pay the commitment fee at the bank, then bring the receipt to collect the admission form.
+ * Returns one [ParentNotice] per message attempted, so the dashboard shows what went out.
+ */
+class ParentNotifier(
+    private val sms: SmsService,
+    private val email: EmailService,
+    /** Demo mode: a channel that is not set up is simulated (shown on the demo phone / inbox page) */
+    private val simulate: Boolean = false,
+) {
+    private val log = LoggerFactory.getLogger("ParentNotifier")
+
+    private val simulateSms get() = simulate && !sms.enabled
+    private val simulateEmail get() = simulate && !email.enabled
+
+    /** True when anything is simulated (shown as a banner on the dashboard) */
+    val simulated get() = simulateSms || simulateEmail
+    val smsEnabled get() = sms.enabled || simulateSms
+    val emailEnabled get() = email.enabled || simulateEmail
+    val anyEnabled get() = smsEnabled || emailEnabled
+
+    suspend fun applicationReceived(app: Application, trackUrl: String): List<ParentNotice> =
+        send(
+            app, NoticeKind.Received,
+            smsText = ParentMessages.receivedSms(app, trackUrl),
+            message = ParentMessages.receivedEmail(app, trackUrl),
+            by = null,
+        )
+
+    suspend fun admitted(app: Application, settings: AdmissionSettings, trackUrl: String, by: String?): List<ParentNotice> =
+        send(
+            app, NoticeKind.Admission,
+            smsText = ParentMessages.admission(app, settings, trackUrl),
+            message = ParentMessages.admissionEmail(app, settings, trackUrl),
+            by = by,
+        )
+
+    suspend fun waitlisted(app: Application, trackUrl: String, by: String?): List<ParentNotice> =
+        send(
+            app, NoticeKind.Waitlisted,
+            smsText = ParentMessages.waitlistSms(app, trackUrl),
+            message = ParentMessages.waitlistEmail(app, trackUrl),
+            by = by,
+        )
+
+    suspend fun regret(app: Application, by: String?): List<ParentNotice> =
+        send(
+            app, NoticeKind.Regret,
+            smsText = ParentMessages.regretSms(app),
+            message = ParentMessages.regretEmail(app),
+            by = by,
+        )
+
+    private suspend fun send(app: Application, kind: NoticeKind, smsText: String, message: ug.bweranyangi.shared.model.ParentEmail, by: String?): List<ParentNotice> {
+        val subject = message.subject
+        val emailText = message.text
+        val now = Instant.now().toString()
+        val out = mutableListOf<ParentNotice>()
+        if (sms.enabled) {
+            val r = sms.send(app.guardian.phone, smsText)
+            out += ParentNotice(NoticeChannel.Sms, kind, app.guardian.phone, smsText, now, by, r.sent, r.error)
+        } else if (simulateSms) {
+            DemoOutbox.add("sms", app.guardian.phone, app.guardian.fullName, null, smsText, now, kind.label, app.id)
+            out += ParentNotice(NoticeChannel.Sms, kind, app.guardian.phone, smsText, now, by, delivered = true, simulated = true)
+        } else {
+            log.info("[SMS not set up] {} for {} would go to {}: {}", kind, app.id, app.guardian.phone, smsText)
+        }
+        val address = app.guardian.email?.trim()?.takeIf { it.contains('@') }
+        if (address != null) {
+            if (email.enabled) {
+                val r = email.send(address, subject, emailText, EmailHtml.render(message), mapOf(EmailHtml.BADGE_ID to EmailHtml.badge))
+                out += ParentNotice(NoticeChannel.Email, kind, address, subject, now, by, r.sent, r.error)
+            } else if (simulateEmail) {
+                DemoOutbox.add("email", address, app.guardian.fullName, subject, emailText, now, kind.label, app.id)
+                out += ParentNotice(NoticeChannel.Email, kind, address, subject, now, by, delivered = true, simulated = true)
+            } else {
+                log.info("[Email not set up] {} for {} would go to {}: {}", kind, app.id, address, subject)
+            }
+        }
+        return out
+    }
+}

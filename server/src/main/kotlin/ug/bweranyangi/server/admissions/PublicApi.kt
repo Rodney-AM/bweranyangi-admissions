@@ -1,0 +1,124 @@
+package ug.bweranyangi.server.admissions
+
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.PartData
+import io.ktor.http.content.forEachPart
+import io.ktor.server.request.receiveMultipart
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.route
+import io.ktor.utils.io.readRemaining
+import kotlinx.io.readByteArray
+import ug.bweranyangi.server.AppConfig
+import ug.bweranyangi.server.common.PublicLimits
+import ug.bweranyangi.server.common.clientIp
+import ug.bweranyangi.shared.api.BwerasJson
+import ug.bweranyangi.shared.model.ApiError
+import ug.bweranyangi.shared.model.Application
+import ug.bweranyangi.shared.model.ApplicationStatus
+import ug.bweranyangi.shared.model.FeeNotice
+import ug.bweranyangi.shared.model.SubmitResponse
+import ug.bweranyangi.shared.model.TrackResponse
+import ug.bweranyangi.shared.model.ValidationErrorResponse
+import ug.bweranyangi.shared.validation.ApplicationValidator
+
+/**
+ * Public API used by the Compose web portal (and later the Android/iOS apps) for parents:
+ * submit an application (no application fee) and track it. No staff token required.
+ */
+fun Route.publicApi(service: AdmissionsService, config: AppConfig) {
+    route("/api/v1/public/applications") {
+
+        post {
+            val ip = call.clientIp()
+            if (PublicLimits.applications.isBlocked(ip)) {
+                return@post call.respond(HttpStatusCode.TooManyRequests, ApiError(PublicLimits.BUSY_MESSAGE))
+            }
+            var json: String? = null
+            var document: UploadedFile? = null
+            call.receiveMultipart(formFieldLimit = 6L * 1024 * 1024).forEachPart { part ->
+                when (part) {
+                    is PartData.FormItem -> if (part.name == "application") json = part.value
+                    is PartData.FileItem -> {
+                        val bytes = part.provider().readRemaining().readByteArray()
+                        if (bytes.isNotEmpty()) document = UploadedFile(part.originalFileName ?: "document", part.contentType?.toString(), bytes)
+                    }
+                    else -> Unit
+                }
+                part.dispose()
+            }
+
+            val submitted = json?.let { runCatching { BwerasJson.decodeFromString(Application.serializer(), it) }.getOrNull() }
+                ?: return@post call.respond(HttpStatusCode.BadRequest, ApiError("Missing or invalid application"))
+
+            // Never trust identity, fee or status fields sent by the client
+            val now = service.now()
+            val app = submitted.copy(
+                id = service.newId(submitted.entryClass),
+                status = ApplicationStatus.Submitted,
+                admissionNumber = null,
+                reviewNote = null,
+                commitmentFee = null,
+                residence = ug.bweranyangi.shared.model.Residence.Boarding,
+                notices = emptyList(),
+                documentPath = null,
+                createdAt = now,
+                updatedAt = now,
+            )
+
+            val (saved, result) = service.submit(app, document)
+            if (saved == null) {
+                return@post call.respond(
+                    HttpStatusCode.UnprocessableEntity,
+                    ValidationErrorResponse("Please correct the highlighted fields", result.errors),
+                )
+            }
+            // A repeated submission returns the application already received: no second count or message
+            if (saved.id == app.id) {
+                PublicLimits.applications.record(ip)
+                service.sendApplicationReceived(saved.id)
+            }
+
+            call.respond(SubmitResponse(saved.id, saved.entryClass, demo = config.isDemo))
+        }
+
+        /** Parents track by reference + the phone number used on the form */
+        get("/{id}") {
+            if (!PublicLimits.tracking.allow(call.clientIp())) {
+                return@get call.respond(HttpStatusCode.TooManyRequests, ApiError(PublicLimits.BUSY_MESSAGE))
+            }
+            val app = service.find(call.parameters["id"].orEmpty())
+            val phone = ApplicationValidator.normalisePhone(call.request.queryParameters["phone"].orEmpty())
+            if (app == null || phone.isBlank() || (app.guardian.phone != phone && app.guardian.altPhone != phone)) {
+                return@get call.respond(HttpStatusCode.NotFound, ApiError("No application matches that reference and phone number"))
+            }
+            call.respond(
+                TrackResponse(
+                    id = app.id,
+                    entryClass = app.entryClass,
+                    learnerName = app.learner.fullName,
+                    status = app.status,
+                    admissionNumber = app.admissionNumber,
+                    // Stream and house are not shown to parents: streams can change when the school rebalances them
+                    submittedAt = app.createdAt,
+                    fee = feeNotice(service, app),
+                ),
+            )
+        }
+    }
+}
+
+/** Commitment fee details for the parent - only once the learner is admitted */
+fun feeNotice(service: AdmissionsService, app: Application): FeeNotice? {
+    val fee = app.commitmentFee ?: return null
+    if (app.status != ApplicationStatus.Admitted) return null
+    val s = service.settings()
+    return FeeNotice(
+        amountUgx = fee.amountUgx, dueDate = fee.dueDate, status = fee.status, receiptNumber = fee.receiptNumber,
+        bankName = s.bankName, accountName = s.accountName, accountNumber = s.accountNumber, branch = s.branch,
+        instructions = s.instructions,
+        collectionInstructions = s.collectionInstructions,
+    )
+}

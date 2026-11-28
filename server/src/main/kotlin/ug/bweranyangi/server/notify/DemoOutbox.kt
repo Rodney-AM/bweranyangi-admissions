@@ -1,0 +1,41 @@
+package ug.bweranyangi.server.notify
+
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.serialization.Serializable
+
+/**
+ * Demo mode only: every SMS and email the system would send is kept here and shown on the
+ * demo phone / inbox page (/demo/messages), so the flow can be presented without an SMS account
+ * or a mail server. Nothing leaves the computer.
+ */
+object DemoOutbox {
+    @Serializable
+    data class Message(
+        val seq: Long,
+        /** "sms" or "email" */
+        val channel: String,
+        val to: String,
+        val toName: String,
+        val subject: String? = null,
+        val body: String,
+        val at: String,
+        /** "Application received" / "Admission and commitment fee" */
+        val kind: String,
+        val reference: String,
+    )
+
+    private const val MAX = 500
+    private val seq = AtomicLong(0)
+    private val messages = CopyOnWriteArrayList<Message>()
+
+    fun add(channel: String, to: String, toName: String, subject: String?, body: String, at: String, kind: String, reference: String) {
+        messages += Message(seq.incrementAndGet(), channel, to, toName, subject, body, at, kind, reference)
+        while (messages.size > MAX) messages.removeAt(0)
+    }
+
+    /** Newest last; [after] returns only messages newer than that sequence number */
+    fun list(after: Long = 0): List<Message> = messages.filter { it.seq > after }
+
+    fun clear() = messages.clear()
+}
