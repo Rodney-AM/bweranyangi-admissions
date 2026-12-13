@@ -1,5 +1,6 @@
 package ug.bweranyangi.portal.screens
 
+import ug.bweranyangi.portal.SerifFont
 import androidx.compose.ui.graphics.Color
 import ug.bweranyangi.portal.friendlyError
 import androidx.compose.foundation.layout.Arrangement
@@ -66,7 +67,7 @@ fun SubmittedScreen(
         )
     }
     Card {
-        Text("What happens next", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Brand.Navy900)
+        Text("What happens next", fontFamily = SerifFont, fontSize = 20.sp, color = Brand.Navy900)
         listOf(
             "The Admissions Office reviews applications after the closing date.",
             "If your daughter is admitted, you will receive an SMS and email asking you to pay a commitment fee at the bank by a set date.",
@@ -126,7 +127,7 @@ fun TrackScreen(initialReference: String, api: BwerasApi, compact: Boolean) {
         val fee = r.fee
         Card {
             Text(r.learnerName, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Brand.Navy900)
-            Text("${r.entryClass.label} application • ${r.id}", color = Brand.Muted, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+            Text("${r.entryClass.label} application, ${r.id}", color = Brand.Muted, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Pill(r.status.label, if (r.status == ApplicationStatus.Admitted) Brand.Ok else Brand.Navy50, if (r.status == ApplicationStatus.Admitted) androidx.compose.ui.graphics.Color.White else Brand.Navy900)
                 if (fee != null) {
@@ -153,7 +154,7 @@ fun TrackScreen(initialReference: String, api: BwerasApi, compact: Boolean) {
 @Composable
 private fun FeeCard(fee: FeeNotice, admissionNumber: String?, learner: String) {
     Card {
-        Text("Commitment fee", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Brand.Navy900)
+        Text("Commitment fee", fontFamily = SerifFont, fontSize = 20.sp, color = Brand.Navy900)
         if (fee.status == FeeStatus.Received) {
             Notice(
                 "Received - thank you. The place is confirmed" + (fee.receiptNumber?.let { " (receipt $it)" } ?: "") +
@@ -169,7 +170,7 @@ private fun FeeCard(fee: FeeNotice, admissionNumber: String?, learner: String) {
 
 @Composable
 private fun FeeToPay(fee: FeeNotice, admissionNumber: String?, learner: String) {
-        Text(formatUgx(fee.amountUgx), fontWeight = FontWeight.Bold, fontSize = 26.sp, color = Brand.Crimson)
+        Text(formatUgx(fee.amountUgx), fontFamily = SerifFont, fontSize = 30.sp, color = Brand.Crimson)
         Text("Pay by ${ParentMessages.prettyDate(fee.dueDate)} to confirm the place. It is counted toward the first term's school fees.", color = Brand.Navy900, fontSize = 14.sp)
         if (fee.accountNumber.isNotBlank()) {
             listOf(
@@ -177,7 +178,7 @@ private fun FeeToPay(fee: FeeNotice, admissionNumber: String?, learner: String) 
                 "Account name" to fee.accountName,
                 "Account number" to fee.accountNumber,
                 "Branch" to fee.branch,
-                "Reference" to listOfNotNull(learner, admissionNumber).joinToString(" • "),
+                "Reference" to listOfNotNull(learner, admissionNumber).joinToString(", "),
             ).filter { it.second.isNotBlank() }.forEach { (k, v) ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("$k:", color = Brand.Muted, fontSize = 14.sp, modifier = Modifier.width(130.dp))

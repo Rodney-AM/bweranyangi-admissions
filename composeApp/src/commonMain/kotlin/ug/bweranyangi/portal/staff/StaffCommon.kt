@@ -19,6 +19,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -143,11 +144,16 @@ fun EmptyNote(text: String) {
 
 @Composable
 fun PrimaryButton(text: String, busy: Boolean = false, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    // The gradient behind the main button of every form (plain while it cannot be pressed)
+    val on = enabled || busy
     Button(shape = Ws.Btn,
         onClick = onClick,
         enabled = enabled && !busy,
-        colors = ButtonDefaults.buttonColors(containerColor = Brand.Fill, contentColor = Color.White),
-        modifier = modifier,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color.Transparent, contentColor = Color.White,
+            disabledContainerColor = if (busy) Color.Transparent else Brand.Navy100, disabledContentColor = if (busy) Color.White else Ws.Soft,
+        ),
+        modifier = modifier.heightIn(min = 44.dp).clip(Ws.Btn).then(if (on) Modifier.background(Brand.gradient) else Modifier),
     ) {
         if (busy) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(16.dp), color = Color.White, strokeWidth = 2.dp)
         Text(text)
@@ -277,12 +283,12 @@ fun TileGrid(tiles: List<Tile>, compact: Boolean, columns: Int = tiles.size) {
                 row.forEach { t ->
                     val base = Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
                         .background(if (t.alert) Brand.ErrBg else Brand.Surface)
-                        .border(1.dp, if (t.alert) Brand.Err.copy(alpha = .25f) else Brand.Navy100, RoundedCornerShape(16.dp))
+                        .border(1.dp, if (t.alert) Brand.Err.copy(alpha = .25f) else Ws.Line, RoundedCornerShape(16.dp))
                     Column(
                         (if (t.onClick != null) base.clickable(onClick = t.onClick) else base).padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Text(t.value, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = if (t.alert) Brand.Err else Brand.Navy900)
+                        Text(t.value, fontSize = 30.sp, lineHeight = 34.sp, fontFamily = ug.bweranyangi.portal.SerifFont, color = if (t.alert) Brand.Err else Brand.Navy900)
                         Text(t.label, fontSize = 13.sp, color = Brand.Muted)
                     }
                 }

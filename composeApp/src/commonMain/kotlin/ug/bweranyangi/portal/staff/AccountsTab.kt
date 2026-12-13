@@ -104,7 +104,7 @@ fun AccountsTab(ctx: StaffCtx) {
         // Who can open what, at a glance
         AccessMatrix(staff, ctx.me.id, ctx.compact) { id -> editing = id; saved = null }
 
-        SectionCard("All staff accounts", "${staff.size} account${if (staff.size == 1) "" else "s"} • ${staff.count { !it.active }} switched off") {
+        SectionCard("All staff accounts", "${staff.size} account${if (staff.size == 1) "" else "s"}, ${staff.count { !it.active }} switched off") {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Chip("Everyone", roleFilter.isEmpty()) { roleFilter = "" }
                 Role.available.forEach { r -> Chip("${r.label} (${staff.count { it.role == r }})", roleFilter == r.name) { roleFilter = r.name } }
@@ -258,7 +258,7 @@ private fun AccessEditor(ctx: StaffCtx, u: UserProfile, onSaved: (UserProfile) -
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AccessChooser(role: Role, access: Set<AccessArea>, compact: Boolean, onRole: (Role) -> Unit, onAccess: (Set<AccessArea>) -> Unit) {
-    Text("Account type", color = Ws.Soft, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+    Text("Account type", color = Ws.Soft, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Role.available.forEach { r ->
             val on = r == role
@@ -274,7 +274,7 @@ private fun AccessChooser(role: Role, access: Set<AccessArea>, compact: Boolean,
             }
         }
     }
-    Text("Sections this person may open", color = Ws.Soft, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+    Text("Sections this person may open", color = Ws.Soft, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         (AccessArea.assignable + AccessArea.Accounts).forEach { a ->
             val director = role == Role.Admin

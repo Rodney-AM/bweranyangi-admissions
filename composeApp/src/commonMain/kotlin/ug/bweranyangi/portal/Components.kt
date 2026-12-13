@@ -49,12 +49,12 @@ fun SchoolBadge(badge: ImageBitmap?, size: Int = 52) {
 
 @Composable
 fun Eyebrow(text: String, color: Color = Brand.Crimson) {
-    Text(text.uppercase(), color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+    Text(text, color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
 }
 
 @Composable
 fun Heading(text: String, size: Int = 28, color: Color = Brand.Navy900) {
-    Text(text, color = color, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = size.sp, lineHeight = (size * 1.2).sp)
+    Text(text, color = color, fontFamily = SerifFont, fontSize = size.sp, lineHeight = (size * 1.2).sp)
 }
 
 @Composable
@@ -73,7 +73,7 @@ fun Pill(text: String, background: Color, foreground: Color, mono: Boolean = fal
         color = foreground,
         fontSize = 12.sp,
         fontWeight = FontWeight.SemiBold,
-        fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
+        fontFamily = if (mono) FontFamily.Monospace else null,
         modifier = Modifier.clip(RoundedCornerShape(50)).background(background).padding(horizontal = 10.dp, vertical = 4.dp),
     )
 }
