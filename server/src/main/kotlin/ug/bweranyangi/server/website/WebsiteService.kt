@@ -30,6 +30,7 @@ import ug.bweranyangi.shared.account.UserProfile
 import ug.bweranyangi.shared.website.ContactMessage
 import ug.bweranyangi.shared.website.DownloadDoc
 import ug.bweranyangi.shared.website.GalleryPhoto
+import ug.bweranyangi.shared.website.EventCategory
 import ug.bweranyangi.shared.website.NewsCategory
 import ug.bweranyangi.shared.website.NewsPost
 import ug.bweranyangi.shared.website.SchoolEvent
@@ -351,5 +352,52 @@ class WebsiteService(private val db: Database, private val config: AppConfig) {
             val p = post.copy(id = id, slug = WebsiteRules.slugify(post.title), authorName = "School office", createdAt = now())
             save(Kind.NEWS, id, p, NewsPost.serializer(), p.date + p.createdAt, slug = p.slug)
         }
+    }
+
+    /**
+     * Demo mode only: a few upcoming events, admissions notices and visitor messages so the website
+     * screens have something to show. Fixed ids, so each is added once and never duplicated; the
+     * office can edit or delete them like any other item.
+     */
+    fun seedDemoExtras() {
+        val stamp = "2026-12-01T08:00:00Z"
+        val events = listOf(
+            SchoolEvent("event-demo-01", "S.1 and S.5 reporting day", "2027-02-02", null, "8:00 am", "School main gate", "New learners report with the items on the admission form. Parents are welcome to stay for the welcome service.", EventCategory.TermDates),
+            SchoolEvent("event-demo-02", "Term 1 begins", "2027-02-03", null, "", "", "All classes start lessons.", EventCategory.TermDates),
+            SchoolEvent("event-demo-03", "Interviews for S.5 walk-in applicants", "2027-01-20", "2027-01-22", "9:00 am", "Admissions Office", "Bring the UCE results slip and a recommendation letter from the previous school.", EventCategory.Admissions),
+            SchoolEvent("event-demo-04", "Parents' welcome meeting for new learners", "2027-02-06", null, "10:00 am", "School hall", "Meet the Head Teacher, the class teachers and the matrons.", EventCategory.Meetings),
+            SchoolEvent("event-demo-05", "First visiting day of the year", "2027-03-07", null, "10:00 am - 4:00 pm", "School grounds", "Parents and guardians may visit their daughters.", EventCategory.Visiting),
+            SchoolEvent("event-demo-06", "Christmas carol service", "2026-12-06", null, "4:00 pm", "St. Paul Chapel", "Carols and readings by the school choir.", EventCategory.Chapel),
+        )
+        events.filter { row(it.id) == null }.forEach { save(Kind.EVENT, it.id, it.copy(createdAt = stamp), SchoolEvent.serializer(), it.date) }
+
+        val news = listOf(
+            NewsPost(
+                id = "news-demo-01", title = "Admission list for S.1 2027 (sample)", date = "2026-12-05", category = NewsCategory.Admissions,
+                summary = "The first admission list for S.1 is out. Parents can track the application with the reference number.",
+                body = "The first admission list for S.1 2027 is out. Parents can check the decision on the website with the application's reference number, or call the Admissions Office.\n\n" +
+                    "Admitted learners should pay the commitment fee within 14 days to confirm the place. This is sample text for the demo.",
+                image = "/static/site/academics/class.jpg", imageCaption = "Learners in class",
+            ),
+            NewsPost(
+                id = "news-demo-02", title = "S.5 applications open for 2027 (sample)", date = "2026-11-10", category = NewsCategory.Admissions,
+                summary = "Girls who sat UCE in 2025 can apply online for S.5 in science and arts combinations.",
+                body = "Applications for S.5 2027 are open. Choose a combination on the application form and attach the UCE results slip.\n\n" +
+                    "Learners from other schools are welcome. This is sample text for the demo.",
+                image = "/static/site/academics/lab.jpg", imageCaption = "In the laboratory",
+            ),
+        )
+        news.filter { row(it.id) == null }.forEach { post ->
+            val p = post.copy(slug = WebsiteRules.slugify(post.title), authorName = "Admissions Office (Demo)", createdAt = stamp)
+            save(Kind.NEWS, p.id, p, NewsPost.serializer(), p.date + p.createdAt, slug = p.slug)
+        }
+
+        val messages = listOf(
+            ContactMessage("msg-demo-01", "TUMUSIIME Alex", "+256772300111", "", "S.1 admission", "Good morning. When will the second S.1 admission list come out? My daughter applied in October.", "2026-12-08T07:41:00Z"),
+            ContactMessage("msg-demo-02", "NATUKUNDA Edith", "", "edith.natukunda@example.com", "Commitment fee", "I paid the commitment fee at the bank yesterday. Do I bring the slip to school or send a photo?", "2026-12-09T13:12:00Z", handled = true),
+            ContactMessage("msg-demo-03", "BYARUHANGA Moses", "+256782440555", "moses.byaruhanga@example.com", "Transfer to S.3", "Is there a place in S.3 next year? We are moving to Bushenyi in January.", "2026-12-10T18:05:00Z"),
+            ContactMessage("msg-demo-04", "KEMIGISHA Annet", "+256753118822", "", "Visiting day", "Please share the dates of visiting days for Term 1.", "2026-12-11T09:30:00Z"),
+        )
+        messages.filter { row(it.id) == null }.forEach { save(Kind.MESSAGE, it.id, it, ContactMessage.serializer(), it.createdAt) }
     }
 }

@@ -1,5 +1,17 @@
 # Changelog - Website & Online Admissions edition
 
+## 2026-12-13 - A full admissions season to try (demo mode only)
+- Demo mode now has a whole intake of made-up applicants: about 350 for S.1 (PLE aggregates 4 to 36, from 21
+  districts and many primary schools), 150 for S.5 across the science and arts combinations, and 36 transfers for
+  S.2, S.3, S.4 and S.6. They came in between October and December, some after the closing date, and a few were
+  entered by the office as walk-ins.
+- Decisions as in a real season: admitted (most with the commitment fee paid, some awaiting it, some overdue),
+  waiting list, not admitted, under review and new. Each has the SMS messages the parent would have received.
+  Admitted learners get admission numbers, streams and houses.
+- The website also gets a few sample events, two admissions notices and four visitor messages.
+- Added on start-up only where missing, so an existing demo database keeps everything already in it. Never on the
+  live site. Names, phone numbers and NINs are made up; emails use example.com, which reaches no one.
+
 ## 2026-12-13 - A modern look (the same as the full platform)
 - The office app and the online portal share the full platform's new look: the plum-to-wine gradient with gold on
   a warm cream page, DM Serif Display for titles and figures and Figtree for text (built in, so every computer and

@@ -127,11 +127,20 @@ fun Application.bwerasModule(config: AppConfig) {
     }
     val website = WebsiteService(db, config)
     website.seedIfEmpty()
+    if (config.isDemo) website.seedDemoExtras()
     SiteContent.settings = { website.settings() }
 
-    if (config.isDemo && repo.count() == 0L) {
-        DemoData.applications.forEach(repo::save)
-        log.info("Seeded {} demo applications", DemoData.applications.size)
+    // Demo mode: add any sample applicants the database does not have yet (keeps everything already there)
+    if (config.isDemo) {
+        val missing = DemoData.applications.filter { repo.find(it.id) == null }
+        missing.forEach { app ->
+            val numbered = if (app.status == ug.bweranyangi.shared.model.ApplicationStatus.Admitted && app.admissionNumber == null) {
+                val seq = repo.countAdmitted(app.entryClass) + 1
+                app.copy(admissionNumber = "BGS/${app.entryClass.name}/${ug.bweranyangi.shared.school.Admissions.INTAKE_YEAR}/" + seq.toString().padStart(3, '0'))
+            } else app
+            repo.save(numbered)
+        }
+        if (missing.isNotEmpty()) log.info("Added {} demo applications", missing.size)
     }
     if (config.isDemo) {
         admissions.seedDemoSettings()
