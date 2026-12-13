@@ -210,7 +210,7 @@ internal object DemoApplicants {
                 entryClass = EntryClass.S1,
                 learner = Learner(name, dob, "Ugandan", "LIN2026S1P" + n.toString().padStart(4, '0'), null, r.religion()),
                 guardian = r.guardian(surname, district, person),
-                residence = if (r.chance(0.88)) Residence.Boarding else Residence.Day,
+                residence = Residence.Boarding.also { r.nextDouble() }, // full boarding; the draw keeps the same sample learners as before
                 ple = PleResults(school, centre, "$centre/" + (1 + r.nextInt(180)).toString().padStart(3, '0'), 2025, Ple.subjects.zip(grades).toMap()),
                 status = ApplicationStatus.Submitted,
                 late = late,
@@ -252,7 +252,7 @@ internal object DemoApplicants {
                 entryClass = EntryClass.S5,
                 learner = Learner(name, LocalDate.of(2008, 9, 1).plusDays(r.nextInt(600).toLong()).toString(), "Ugandan", "LIN2022S5G" + n.toString().padStart(4, '0'), null, r.religion()),
                 guardian = r.guardian(surname, district, person),
-                residence = if (r.chance(0.9)) Residence.Boarding else Residence.Day,
+                residence = Residence.Boarding.also { r.nextDouble() }, // full boarding; the draw keeps the same sample learners as before
                 uce = UceResults(school, centre, "$centre/" + (1 + r.nextInt(250)).toString().padStart(3, '0'), 2025, agg, division),
                 aLevel = ALevelChoice(c.code, c.section, c.principals, c.subsidiary),
                 status = ApplicationStatus.Submitted,
@@ -290,7 +290,7 @@ internal object DemoApplicants {
                     entryClass = cls,
                     learner = Learner(name, LocalDate.of(birthYear, 1, 1).plusDays(r.nextInt(360).toLong()).toString(), "Ugandan", "LIN20${26 - cls.ordinal}T${cls.name}" + n.toString().padStart(3, '0'), null, r.religion()),
                     guardian = r.guardian(surname, district, person),
-                    residence = if (r.chance(0.85)) Residence.Boarding else Residence.Day,
+                    residence = Residence.Boarding.also { r.nextDouble() }, // full boarding; the draw keeps the same sample learners as before
                     aLevel = c?.let { ALevelChoice(it.code, it.section, it.principals, it.subsidiary) },
                     transfer = TransferDetails(
                         currentSchool = from, currentClass = prev, reason = r.pick(reasons),

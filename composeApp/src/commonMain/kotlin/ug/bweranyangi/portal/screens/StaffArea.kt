@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Spacer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ug.bweranyangi.portal.PrintPreview
+import ug.bweranyangi.portal.DocumentViewer
 import androidx.compose.runtime.key
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -106,6 +107,7 @@ import ug.bweranyangi.portal.staff.isoDate
 import ug.bweranyangi.shared.api.ApplicantGroup
 import ug.bweranyangi.shared.api.BwerasApi
 import ug.bweranyangi.shared.model.AdmissionSettings
+import ug.bweranyangi.shared.model.hasBed
 import ug.bweranyangi.shared.model.AdmissionSettingsView
 import ug.bweranyangi.shared.model.Application
 import ug.bweranyangi.shared.model.ApplicationStats
@@ -192,24 +194,13 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
                 val label = documentLabel(app).replaceFirstChar { it.uppercase() }
                 if (platform.isDesktopApp) {
                     val bytes = api.download(api.documentUrl(api.printLink(), app.id))
-                    val isPdf = bytes.size > 4 && bytes[0] == '%'.code.toByte() && bytes[1] == 'P'.code.toByte()
-                    val pages = if (isPdf) withContext(Dispatchers.Default) { platform.renderPdfPages(bytes) }
-                        else platform.decodeImage(bytes)?.let { listOf(it) }
-                    val ext = if (isPdf) "pdf" else app.documentPath?.substringAfterLast('.', "jpg") ?: "jpg"
-                    val name = "$label - ${app.learner.fullName}.$ext".replace(Regex("""[\\/:*?"<>|]"""), "-")
-                    if (pages.isNullOrEmpty()) {
-                        // Could not draw it here: let the person save it and open it in its usual program
-                        platform.saveFile(name, bytes)?.let { platform.openFile(it) }
-                    } else {
-                        AppSignals.printPreview = PrintPreview(
-                            title = "${app.learner.fullName} - ${app.entryClass.label}",
-                            fileName = name,
-                            pdf = bytes,
-                            pages = pages,
-                            eyebrow = label,
-                            printable = isPdf,
-                        )
-                    }
+                    val ext = app.documentPath?.substringAfterLast('.', "")?.takeIf { it.isNotBlank() } ?: "pdf"
+                    DocumentViewer.show(
+                        platform, platform.apiBaseUrl, api.token, bytes,
+                        fileName = "$label - ${app.learner.fullName}.$ext",
+                        title = "${app.learner.fullName} - ${app.entryClass.label}",
+                        eyebrow = label,
+                    )?.let { message = it }
                 } else {
                     platform.openInNewTab(api.documentUrl(api.printLink(), app.id))
                 }
@@ -380,7 +371,7 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
     )
 
 
-    val unplaced = apps.count { it.status == ApplicationStatus.Admitted && (it.stream == null || it.house == null) }
+    val unplaced = apps.count { it.status == ApplicationStatus.Admitted && (it.stream == null || sv?.settings?.hasBed(it) != true) }
     SubTabs(
         listOfNotNull(
             "Applications" to (st?.total ?: apps.size),
@@ -406,8 +397,8 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
             settings = sv,
             streamsInUse = streamsInUse,
             onDecide = { s -> if (s == ApplicationStatus.UnderReview) decide(app, s) else pending = app to s },
-            onPlace = { stv, h ->
-                act(app, { u -> "${u.learner.fullName}: ${u.classAndStream}, ${u.house ?: "no house"}." }) { api.setPlacement(app.id, stv, h) }
+            onPlace = { stv, h, rm ->
+                act(app, { u -> "${u.learner.fullName}: ${u.classAndStream}, " + (u.house?.let { "$it, room ${u.room}" } ?: "no bed") + "." }) { api.setPlacement(app.id, stv, h, rm) }
             },
             onFee = { req ->
                 act(app, { u -> if (u.placeConfirmed) "${u.learner.fullName}: commitment fee recorded - place confirmed." else "${u.learner.fullName}: fee receipt removed." }) {
@@ -541,11 +532,11 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
         // ------------------------------------------------------------ Placement
         1 -> {
             if (unplaced > 0) {
-                InfoStrip("$unplaced admitted learner(s) without a stream or house.", Brand.Crimson50, Brand.Crimson) {
+                InfoStrip("$unplaced admitted learner(s) without a stream or a bed. Learners stay without a bed when the houses that take their class are full: see Dormitories.", Brand.Crimson50, Brand.Crimson) {
                     ActionButton("Place them now", Icons.Outlined.Check, ActionStyle.Primary) {
                         scope.launch {
                             try {
-                                message = "${api.allocateMissing(group).placed} learner(s) placed in streams and houses."
+                                message = "${api.allocateMissing(group).placed} learner(s) checked; those with a free bed were placed."
                                 refresh++
                             } catch (e: Throwable) {
                                 error = e.message
@@ -675,7 +666,7 @@ private fun ApplicationRow(
     settings: AdmissionSettingsView?,
     streamsInUse: List<String>,
     onDecide: (ApplicationStatus) -> Unit,
-    onPlace: (stream: String?, house: String?) -> Unit,
+    onPlace: (stream: String?, house: String?, room: String?) -> Unit,
     onFee: (FeeReceiptRequest) -> Unit,
     onNotify: (send: Boolean) -> Unit,
     onViewDocument: () -> Unit,
@@ -811,18 +802,20 @@ private fun FeeSection(app: Application, busy: Boolean, isAdmin: Boolean, today:
     }
 }
 
-/** Stream and house, set automatically on admission; the office can move a learner */
+/** Stream, house and room, set automatically on admission; the office can move a learner */
 @Composable
-private fun PlacementSection(app: Application, busy: Boolean, settings: AdmissionSettings?, streamsInUse: List<String>, compact: Boolean, onPlace: (String?, String?) -> Unit) {
-    var editing by remember(app.id, app.stream, app.house) { mutableStateOf(false) }
+private fun PlacementSection(app: Application, busy: Boolean, settings: AdmissionSettings?, streamsInUse: List<String>, compact: Boolean, onPlace: (String?, String?, String?) -> Unit) {
+    var editing by remember(app.id, app.stream, app.house, app.room) { mutableStateOf(false) }
     var stream by remember(app.id, app.stream) { mutableStateOf(app.stream.orEmpty()) }
     var house by remember(app.id, app.house) { mutableStateOf(app.house.orEmpty()) }
+    var room by remember(app.id, app.room) { mutableStateOf(app.room.orEmpty()) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Stream and house", color = Brand.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text("Stream, house and room", color = Brand.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         if (!editing) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Pill(if (app.stream != null) app.classAndStream else "No stream", Brand.Navy50, Brand.Navy900)
-                Pill(app.house ?: "No house", Brand.Gold50, Brand.Navy900)
+                val hasBed = settings?.hasBed(app) == true
+                Pill(if (hasBed) "${app.house}, room ${app.room}" else "No bed yet", if (hasBed) Brand.Gold50 else Brand.Crimson50, if (hasBed) Brand.Navy900 else Brand.Crimson)
                 if (settings != null) TextButton(onClick = { editing = true }, enabled = !busy) { Text("Change", color = Brand.Navy900) }
             }
         } else if (settings != null) {
@@ -833,11 +826,17 @@ private fun PlacementSection(app: Application, busy: Boolean, settings: Admissio
                     val next = generateSequence(0) { it + 1 }.map(Streams::name).first { it !in streamsInUse }
                     SelectField("Stream", (streamsInUse + next).map { it to "${app.entryClass.label} $it" + if (it == next) " (new)" else "" }, stream, { stream = it }, m)
                 },
-                { m -> SelectField("House", settings.houses.map { it to it }, house, { house = it }, m) },
+                { m ->
+                    val houses = settings.dormitories.filter { it.takes(app.entryClass) }
+                    SelectField("House", listOf("" to "No bed (without a bed list)") + houses.map { it.name to it.name }, house, { house = it; room = "" }, m)
+                },
             )
+            settings.house(house)?.let { h ->
+                SelectField("Room", listOf("" to "The emptiest room") + h.rooms.map { it.label to "Room ${it.label} (${it.beds} beds)" }, room, { room = it }, Modifier.fillMaxWidth())
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(shape = Ws.Btn,
-                    onClick = { onPlace(stream.ifBlank { null }, house.ifBlank { null }) },
+                    onClick = { onPlace(stream.ifBlank { null }, house.ifBlank { null }, room.ifBlank { null }) },
                     enabled = !busy,
                     colors = ButtonDefaults.buttonColors(containerColor = Brand.Fill, contentColor = Color.White),
                 ) { Text("Save") }
@@ -1141,6 +1140,7 @@ private fun ListsCard(api: BwerasApi, platform: PortalPlatform, link: PrintLink?
     var streams by remember(group) { mutableStateOf(emptySet<String>()) }
     var houses by remember { mutableStateOf(emptySet<String>()) }
     var confirmedOnly by remember { mutableStateOf(false) }
+    var withoutBedOnly by remember { mutableStateOf(false) }
     var columns by remember { mutableStateOf(ListColumn.defaults.toSet()) }
     var sort by remember { mutableStateOf(ListSort.Name) }
     var title by remember { mutableStateOf("") }
@@ -1154,6 +1154,7 @@ private fun ListsCard(api: BwerasApi, platform: PortalPlatform, link: PrintLink?
         streams = if (allClasses) emptyList() else streams.toList().sorted(),
         houses = settings?.houses?.filter { it in houses }.orEmpty(),
         confirmedOnly = confirmedOnly,
+        withoutBedOnly = withoutBedOnly,
         columns = ordered,
         sort = sort,
         title = title,
@@ -1170,15 +1171,30 @@ private fun ListsCard(api: BwerasApi, platform: PortalPlatform, link: PrintLink?
         link?.let {
             val url = api.listUrl(it, options, format)
             if (platform.isDesktopApp && format != ListFormat.Print) {
-                // Office app: fetch the file and let the person choose where to save it
+                // Office app: the list's pages in the app's own preview, with a button to save the PDF, Word or Excel file
                 saving = format
                 savedPath = null
                 saveError = null
                 printNote = null
                 scope.launch {
                     try {
-                        val bytes = api.download(url)
-                        platform.saveFile(listFileName(options, format, platform), bytes)?.let { path -> savedPath = path }
+                        val pdf = api.download(api.listUrl(it, options, ListFormat.Pdf))
+                        val file = if (format == ListFormat.Pdf) null else api.download(url)
+                        val pages = withContext(Dispatchers.Default) { platform.renderPdfPages(pdf) }
+                        if (pages.isNullOrEmpty()) {
+                            platform.saveFile(listFileName(options, format, platform), file ?: pdf)?.let { path -> savedPath = path }
+                        } else {
+                            AppSignals.printPreview = PrintPreview(
+                                title = options.title.ifBlank { options.grouping.label } + " - " + (options.classLabel ?: "All classes"),
+                                fileName = listFileName(options, ListFormat.Pdf, platform),
+                                pdf = pdf,
+                                pages = pages,
+                                eyebrow = if (file == null) "PDF" else "${format.label} file",
+                                original = file,
+                                originalName = file?.let { listFileName(options, format, platform) },
+                                originalLabel = file?.let { "${format.label} file" },
+                            )
+                        }
                     } catch (e: Throwable) {
                         saveError = friendlyError(e, "Could not make the file")
                     } finally {
@@ -1252,12 +1268,13 @@ private fun ListsCard(api: BwerasApi, platform: PortalPlatform, link: PrintLink?
                 }
             }
             if (settings != null) {
-                Label("Houses / dormitories (none ticked = all)")
+                Label("Houses (none ticked = all)")
                 ChipRow { settings.houses.forEach { h -> Chip(h, h in houses) { houses = if (h in houses) houses - h else houses + h } } }
             }
             Label("Learners")
             ChipRow {
                 Chip("Only places confirmed", confirmedOnly) { confirmedOnly = !confirmedOnly }
+                Chip("Only learners without a bed", withoutBedOnly) { withoutBedOnly = !withoutBedOnly }
             }
             Label("Sort by")
             ChipRow { ListSort.entries.forEach { o -> Chip(o.label, o == sort) { sort = o } } }
@@ -1300,7 +1317,7 @@ private fun ListsCard(api: BwerasApi, platform: PortalPlatform, link: PrintLink?
             }
             listOf(ListFormat.Pdf, ListFormat.Word, ListFormat.Excel).forEach { f ->
                 OutlinedButton(shape = Ws.Btn, border = Ws.BtnBorder, onClick = { go(f) }, enabled = ready && saving == null) {
-                    Text(if (saving == f) "Preparing…" else if (platform.isDesktopApp) "Save ${f.label}" else f.label, color = Brand.Navy900)
+                    Text(if (saving == f) "Preparing…" else f.label, color = Brand.Navy900)
                 }
             }
         }
@@ -1435,7 +1452,6 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
     var instructions by remember(s) { mutableStateOf(s.instructions) }
     var autoNotify by remember(s) { mutableStateOf(s.autoNotify) }
     var collection by remember(s) { mutableStateOf(s.collectionInstructions) }
-    var houses by remember(s) { mutableStateOf(s.houses.joinToString(", ")) }
     var capacity by remember(s) { mutableStateOf(EntryClass.entries.associate { it.label to s.capacityFor(it).toString() }) }
     var closing by remember(s) { mutableStateOf(s.closingDate) }
     var places by remember(s) { mutableStateOf(EntryClass.entries.associate { it.label to (s.placesFor(it).takeIf { n -> n > 0 }?.toString() ?: "") }) }
@@ -1487,14 +1503,13 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
             )
         }
 
-        Text("Houses and streams", fontWeight = FontWeight.Bold, color = Brand.Navy900, fontSize = 15.sp)
+        Text("Streams", fontWeight = FontWeight.Bold, color = Brand.Navy900, fontSize = 15.sp)
         Text(
-            "Admitted learners are placed automatically: the house with the fewest learners of their class, and a stream. " +
+            "Admitted learners get a stream, a house and a room automatically (houses, rooms and beds are set in Dormitories). " +
                 "Streams are not fixed - a new stream (A, B, C…) opens when the others reach the maximum below. " +
                 "When admissions close, use \"Balance streams\" to share the class evenly.",
             color = Brand.Navy900, fontSize = 13.sp,
         )
-        FormField("Houses / dormitories (separate with commas)", houses, { houses = it }, null, hint = "e.g. House 1, House 2, House 3, House 4, House 5")
         EntryClass.entries.chunked(2).forEach { pair ->
             FieldPair(
                 compact,
@@ -1525,7 +1540,6 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
                                         deadline = deadline.trim(), daysToPay = days.toIntOrNull() ?: 14,
                                         bankName = bank, accountName = accountName, accountNumber = accountNumber, branch = branch,
                                         instructions = instructions, collectionInstructions = collection, autoNotify = autoNotify,
-                                        houses = houses.split(',').map { it.trim() }.filter { it.isNotEmpty() },
                                         streamCapacity = capacity.mapValues { (_, v) -> (v.toIntOrNull() ?: 100).coerceIn(10, 500) },
                                         closingDate = closing.trim(),
                                         places = places.mapValues { (_, v) -> v.toIntOrNull() ?: 0 }.filterValues { it > 0 },
@@ -1592,7 +1606,7 @@ private fun GroupButton(g: ApplicantGroup, selected: Boolean, stats: Application
 }
 
 /** e.g. "Stream lists - S.1 - 2026-11-19.pdf" */
-private fun listFileName(options: ListOptions, format: ListFormat, platform: PortalPlatform): String {
+internal fun listFileName(options: ListOptions, format: ListFormat, platform: PortalPlatform): String {
     val today = platform.today().let { isoDate(it.year, it.month, it.day) }
     val title = options.title.ifBlank { options.grouping.label }
     val cls = options.classLabel ?: "All classes"

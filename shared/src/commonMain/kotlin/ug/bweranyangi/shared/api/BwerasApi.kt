@@ -7,6 +7,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.forms.formData
 import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.setBody
@@ -28,6 +29,9 @@ import ug.bweranyangi.shared.model.Application
 import ug.bweranyangi.shared.model.FeeReceiptRequest
 import ug.bweranyangi.shared.model.NotifyRequest
 import ug.bweranyangi.shared.model.PlacementRequest
+import ug.bweranyangi.shared.model.DormHouse
+import ug.bweranyangi.shared.model.DormitoriesRequest
+import ug.bweranyangi.shared.model.DormitoriesView
 import ug.bweranyangi.shared.model.PrintLink
 import ug.bweranyangi.shared.model.CloseOutResult
 import ug.bweranyangi.shared.model.AdmissionMetrics
@@ -93,6 +97,9 @@ class BwerasApi(
 ) {
     private val api get() = baseUrl.trimEnd('/') + "/api/v1"
 
+    /** The session token (the office app's document preview uses it) */
+    val token: String get() = staffToken
+
     suspend fun applications(group: ApplicantGroup): List<Application> =
         cached("applications/${group.query}") {
             client.get("$api/applications") {
@@ -130,11 +137,11 @@ class BwerasApi(
             setBody(NotifyRequest(sendSms))
         }.orThrow().body()
 
-    suspend fun setPlacement(id: String, stream: String?, house: String?): Application =
+    suspend fun setPlacement(id: String, stream: String?, house: String?, room: String? = null): Application =
         client.post("$api/applications/$id/placement") {
             auth()
             contentType(ContentType.Application.Json)
-            setBody(PlacementRequest(stream, house))
+            setBody(PlacementRequest(stream, house, room))
         }.orThrow().body()
 
     /** Places every admitted learner of the group who has no stream or house yet */
@@ -143,6 +150,22 @@ class BwerasApi(
             parameter("group", group.query)
             auth()
         }.orThrow().body()
+
+    /** Houses, rooms and beds, and how full they are */
+    suspend fun dormitories(): DormitoriesView =
+        client.get("$api/dormitories") { auth() }.orThrow().body()
+
+    /** Director of Studies: save houses, rooms, beds and beds taken by continuing students */
+    suspend fun saveDormitories(houses: List<DormHouse>): DormitoriesView =
+        client.put("$api/dormitories") {
+            auth()
+            contentType(ContentType.Application.Json)
+            setBody(DormitoriesRequest(houses))
+        }.orThrow().body()
+
+    /** Give a bed to every admitted learner still without one */
+    suspend fun allocateBeds(): AllocateResult =
+        client.post("$api/dormitories/allocate") { auth() }.orThrow().body()
 
     /** Walk-in learner entered by the office (admitted straight away unless admitNow = false) */
     suspend fun addWalkIn(request: WalkInRequest): Application =

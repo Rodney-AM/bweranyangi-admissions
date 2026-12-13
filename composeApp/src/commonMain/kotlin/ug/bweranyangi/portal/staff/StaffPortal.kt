@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.runtime.DisposableEffect
 import ug.bweranyangi.portal.LocalAppNav
@@ -120,6 +121,7 @@ private class Session(val api: StaffApi, val me: UserProfile)
 enum class StaffTab(val label: String, val area: AccessArea) {
     Overview("Overview", AccessArea.Admissions),
     Admissions("Admissions", AccessArea.Admissions),
+    Dormitories("Dormitories", AccessArea.Admissions),
     Website("Website", AccessArea.Website),
     Accounts("Staff accounts", AccessArea.Accounts),
     AccessLog("Access log", AccessArea.AccessLog),
@@ -461,6 +463,7 @@ private fun StaffShell(platform: PortalPlatform, compact: Boolean, session: Sess
         when (tab) {
             StaffTab.Overview -> AdmissionsOverview(platform, session.api.token, compact)
             StaffTab.Admissions -> AdmissionsDashboard(platform, session.api.token, compact, isAdmin = me.role == Role.Admin)
+            StaffTab.Dormitories -> ug.bweranyangi.portal.screens.DormitoriesTab(platform, session.api.token, compact, isAdmin = me.role == Role.Admin)
             StaffTab.Website -> WebsiteTab(ctx)
             StaffTab.Accounts -> {
                 PageHeader("Administration", "Staff accounts", "Who can sign in, which sections each person may open, password resets and switching accounts off.", compact)
@@ -539,6 +542,7 @@ private fun StaffShell(platform: PortalPlatform, compact: Boolean, session: Sess
 internal fun tabIcon(t: StaffTab): ImageVector = when (t) {
     StaffTab.Overview -> Icons.Outlined.Home
     StaffTab.Admissions -> Icons.Outlined.Person
+    StaffTab.Dormitories -> Icons.Outlined.Place
     StaffTab.Website -> Icons.Outlined.Create
     StaffTab.Accounts -> Icons.Outlined.AccountCircle
     StaffTab.AccessLog -> Icons.Outlined.Lock
@@ -551,6 +555,7 @@ private fun initials(name: String): String =
 private val findWords = mapOf(
     StaffTab.Overview to "applicants applications numbers summary",
     StaffTab.Admissions to "applicants applications admit walk-in",
+    StaffTab.Dormitories to "houses beds rooms dormitory matron boarding",
     StaffTab.Website to "news pages site",
     StaffTab.Accounts to "users passwords staff sign in",
     StaffTab.AccessLog to "security sign-ins log",

@@ -34,6 +34,8 @@ dependencies {
     implementation("com.github.librepdf:openpdf:1.3.43")
     implementation("org.apache.poi:poi-ooxml:5.2.5") { exclude(group = "org.apache.poi", module = "poi-ooxml-lite") }
     implementation("org.apache.poi:poi-ooxml-full:5.2.5")
+    // Older Word (.doc) and PowerPoint (.ppt) files, for the office app's document preview
+    implementation("org.apache.poi:poi-scratchpad:5.2.5")
 
     // Email to parents (SMTP)
     implementation("org.eclipse.angus:angus-mail:2.0.3")

@@ -160,8 +160,10 @@ data class Application(
     val reviewNote: String? = null,
     /** Set automatically on admission (balanced), can be changed by the office: e.g. "C" for S.1 C */
     val stream: String? = null,
-    /** House / dormitory, set automatically on admission (balanced) */
+    /** House (dormitory), set automatically on admission within its free beds */
     val house: String? = null,
+    /** Room in the house, e.g. "A" */
+    val room: String? = null,
     /** Set when admitted: the commitment fee the parent must pay to confirm the place */
     val commitmentFee: CommitmentFee? = null,
     /** Admission messages sent to (or calls made to) the parent */
