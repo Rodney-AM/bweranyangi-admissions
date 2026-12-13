@@ -92,6 +92,7 @@ fun DormitoriesTab(platform: PortalPlatform, sessionToken: String, compact: Bool
     var error by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -149,12 +150,27 @@ fun DormitoriesTab(platform: PortalPlatform, sessionToken: String, compact: Bool
         compact,
     ) {
         ActionButton("Refresh", Icons.Outlined.Refresh, enabled = !busy) { refresh++ }
-        if (isAdmin && v != null && !editing) ActionButton("Edit houses and beds", Icons.Outlined.Create, enabled = !busy) { editing = true }
+        if (isAdmin && v != null && !editing && !adding) {
+            ActionButton("Add a house", Icons.Outlined.Add, ActionStyle.Primary, enabled = !busy) { adding = true }
+            ActionButton("Edit houses and beds", Icons.Outlined.Create, enabled = !busy) { editing = true }
+        }
     }
     error?.let { Notice(it, Brand.ErrBg, Brand.Err) }
     message?.let { Notice(it, Brand.OkBg, Brand.Ok) }
     if (v == null || report == null) {
         if (error == null) Text("Loading the houses…", color = Brand.Muted, fontSize = 14.sp)
+        return
+    }
+
+    if (adding) {
+        AddHouseForm(v.houses, v.takenCounted, busy, compact, onCancel = { adding = false }) { house ->
+            run {
+                view = api.saveDormitories(v.houses + house)
+                adding = false
+                message = "${house.name} added with ${house.rooms.size} room${if (house.rooms.size == 1) "" else "s"} and ${house.beds} beds. " +
+                    if ((view?.report?.withoutBed ?: 0) > 0) "Use \"Place them now\" to give its beds to learners still without one." else ""
+            }
+        }
         return
     }
 
@@ -370,6 +386,76 @@ private fun DormitoryEditor(start: List<DormHouse>, takenCounted: Boolean, busy:
     }
     ActionButton("Add a house", Icons.Outlined.Add, enabled = !busy) { houses = houses + DormHouse("", rooms = listOf(DormRoom("A"))) }
     buttons()
+}
+
+/**
+ * A new house (for example a new block): its name and abbreviation, the classes it takes, and each room with its
+ * triple and double beds. The room and house capacity add up as the beds are entered.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AddHouseForm(existing: List<DormHouse>, takenCounted: Boolean, busy: Boolean, compact: Boolean, onCancel: () -> Unit, onSave: (DormHouse) -> Unit) {
+    var house by remember { mutableStateOf(DormHouse("", rooms = listOf(DormRoom("A"), DormRoom("B")))) }
+    // Checked with the other houses, so a name or abbreviation already in use is caught
+    val problems = Dormitories.problems(existing + house).filter { p -> existing.none { p.startsWith(it.name + ":") } }
+    fun updateRoom(k: Int, f: (DormRoom) -> DormRoom) { house = house.copy(rooms = house.rooms.mapIndexed { j, x -> if (j == k) f(x) else x }) }
+
+    SectionCard(
+        "Add a house",
+        "For a new block or dormitory. Enter each room with its triple beds (3 learners each) and double beds (2 each).",
+    ) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SmallField("House name", house.name, 240) { v -> house = house.copy(name = v.take(40)) }
+            SmallField("Abbreviation", house.abbreviation, 130) { v -> house = house.copy(abbreviation = v.uppercase().take(6)) }
+            if (!takenCounted) {
+                SmallField("Beds already used (if any)", if (house.takenBeds == 0) "" else house.takenBeds.toString(), 220, number = true) { v ->
+                    house = house.copy(takenBeds = v.filter(Char::isDigit).take(4).toIntOrNull() ?: 0)
+                }
+            }
+        }
+        Text("Classes it takes (none = every class)", color = Ws.Soft, fontSize = 12.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            EntryClass.entries.forEach { c ->
+                Chip(c.label, c.label in house.classes) {
+                    house = house.copy(classes = if (c.label in house.classes) house.classes - c.label else EntryClass.entries.map { it.label }.filter { it in house.classes || it == c.label })
+                }
+            }
+        }
+        Text("Rooms", color = Ws.Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        house.rooms.forEachIndexed { k, r ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallField("Room no.", r.label, 96) { v -> updateRoom(k) { it.copy(label = v.take(12)) } }
+                SmallField("Triple beds", if (r.tripleBeds == 0) "" else r.tripleBeds.toString(), 116, number = true) { v -> updateRoom(k) { it.copy(tripleBeds = v.filter(Char::isDigit).take(3).toIntOrNull() ?: 0) } }
+                SmallField("Double beds", if (r.doubleBeds == 0) "" else r.doubleBeds.toString(), 116, number = true) { v -> updateRoom(k) { it.copy(doubleBeds = v.filter(Char::isDigit).take(3).toIntOrNull() ?: 0) } }
+                Text("Capacity ${r.beds}", color = Ws.Ink, fontSize = 13.sp, modifier = Modifier.width(if (compact) 80.dp else 100.dp))
+                if (house.rooms.size > 1) IconButton(onClick = { house = house.copy(rooms = house.rooms.filterIndexed { j, _ -> j != k }) }, enabled = !busy) {
+                    Icon(Icons.Outlined.Close, "Remove room ${r.label}", tint = Brand.Muted)
+                }
+            }
+        }
+        ActionButton("Add a room", Icons.Outlined.Add, enabled = !busy) {
+            val next = ('A'..'Z').map { it.toString() }.firstOrNull { l -> house.rooms.none { it.label == l } } ?: "${house.rooms.size + 1}"
+            house = house.copy(rooms = house.rooms + DormRoom(next))
+        }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Brand.Navy50).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Total capacity", color = Ws.Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(
+                "${house.beds} learners in ${house.rooms.size} room${if (house.rooms.size == 1) "" else "s"} " +
+                    "(${house.rooms.sumOf { it.tripleBeds }} triple, ${house.rooms.sumOf { it.doubleBeds }} double beds)",
+                color = Ws.Ink, fontSize = 14.sp,
+            )
+        }
+        if (problems.isNotEmpty() && house.name.isNotBlank()) Notice(problems.take(5).joinToString("\n"), Brand.ErrBg, Brand.Err)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActionButton(if (busy) "Saving…" else "Add the house", Icons.Outlined.Check, ActionStyle.Primary, enabled = !busy && problems.isEmpty() && house.name.isNotBlank()) {
+                onSave(house.copy(name = house.name.trim(), abbreviation = house.abbreviation.trim()))
+            }
+            ActionButton("Cancel", enabled = !busy) { onCancel() }
+        }
+    }
 }
 
 @Composable

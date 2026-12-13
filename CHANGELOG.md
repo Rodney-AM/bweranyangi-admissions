@@ -1,5 +1,16 @@
 # Changelog - Website & Online Admissions edition
 
+## 2026-12-13 (4) - Add a house, and documents shown inside the office app
+- Dormitories: an "Add a house" button for a new block. Enter the house name, abbreviation and the classes it takes,
+  then each room with its triple and double beds; the capacity of each room and the total add up as you type.
+  New beds go to learners still without one with "Place them now". Two houses cannot share a name or abbreviation.
+- The office app shows documents in its own preview instead of a browser or another program: PDFs and photos as
+  before, and now Word, Excel and PowerPoint files too (the school's server turns them into a PDF for the preview;
+  the file itself can still be saved or opened in its program from the preview). This covers parents' uploaded
+  documents, the website's photos and published documents, and the admission lists: PDF, Word and Excel open in
+  the preview with a button to save that file.
+- The phone column on lists is a little wider, so numbers stay on one line.
+
 ## 2026-12-13 (3) - Dormitories: houses, rooms and beds
 - The 20 houses as the school filled them in: 45 rooms with triple beds (3 each) and double beds (2 each),
   2,348 beds in all. "Sylvia Morris" is spelled so. In Balya and Crested Crane the room capacities follow the bed

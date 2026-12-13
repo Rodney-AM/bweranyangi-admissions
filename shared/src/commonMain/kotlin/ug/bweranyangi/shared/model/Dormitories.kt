@@ -144,6 +144,8 @@ object Dormitories {
     fun problems(houses: List<DormHouse>): List<String> = buildList {
         if (houses.isEmpty()) add("Enter at least one house")
         houses.groupBy { it.name.trim().lowercase() }.filter { it.value.size > 1 }.keys.forEach { add("Two houses are called \"$it\"") }
+        houses.filter { it.abbreviation.isNotBlank() }.groupBy { it.abbreviation.trim().uppercase() }.filter { it.value.size > 1 }
+            .forEach { (a, list) -> add("${list.joinToString(" and ") { it.name }} use the same abbreviation, $a") }
         houses.forEach { h ->
             if (h.name.isBlank()) add("A house has no name")
             if (h.rooms.isEmpty()) add("${h.name}: add at least one room")

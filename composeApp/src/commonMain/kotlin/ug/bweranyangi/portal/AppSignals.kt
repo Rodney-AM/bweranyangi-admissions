@@ -59,6 +59,13 @@ class PrintPreview(
     val eyebrow: String = "Print preview",
     /** False for photos: no Print button */
     val printable: Boolean = true,
+    /** A Word, Excel or PowerPoint file shown through a PDF made from it: the file itself, to save or open */
+    val original: ByteArray? = null,
+    val originalName: String? = null,
+    /** e.g. "Word file" */
+    val originalLabel: String? = null,
+    /** One line under the title, e.g. that the layout may differ slightly */
+    val note: String? = null,
 )
 
 /** Runs [action] each time [AppSignals.refresh] goes up after this screen appeared (F5, reconnect) */

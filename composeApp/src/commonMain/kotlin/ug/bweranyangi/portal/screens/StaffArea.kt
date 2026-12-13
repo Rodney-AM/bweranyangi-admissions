@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Spacer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ug.bweranyangi.portal.PrintPreview
+import ug.bweranyangi.portal.DocumentViewer
 import androidx.compose.runtime.key
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -193,24 +194,13 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
                 val label = documentLabel(app).replaceFirstChar { it.uppercase() }
                 if (platform.isDesktopApp) {
                     val bytes = api.download(api.documentUrl(api.printLink(), app.id))
-                    val isPdf = bytes.size > 4 && bytes[0] == '%'.code.toByte() && bytes[1] == 'P'.code.toByte()
-                    val pages = if (isPdf) withContext(Dispatchers.Default) { platform.renderPdfPages(bytes) }
-                        else platform.decodeImage(bytes)?.let { listOf(it) }
-                    val ext = if (isPdf) "pdf" else app.documentPath?.substringAfterLast('.', "jpg") ?: "jpg"
-                    val name = "$label - ${app.learner.fullName}.$ext".replace(Regex("""[\\/:*?"<>|]"""), "-")
-                    if (pages.isNullOrEmpty()) {
-                        // Could not draw it here: let the person save it and open it in its usual program
-                        platform.saveFile(name, bytes)?.let { platform.openFile(it) }
-                    } else {
-                        AppSignals.printPreview = PrintPreview(
-                            title = "${app.learner.fullName} - ${app.entryClass.label}",
-                            fileName = name,
-                            pdf = bytes,
-                            pages = pages,
-                            eyebrow = label,
-                            printable = isPdf,
-                        )
-                    }
+                    val ext = app.documentPath?.substringAfterLast('.', "")?.takeIf { it.isNotBlank() } ?: "pdf"
+                    DocumentViewer.show(
+                        platform, platform.apiBaseUrl, api.token, bytes,
+                        fileName = "$label - ${app.learner.fullName}.$ext",
+                        title = "${app.learner.fullName} - ${app.entryClass.label}",
+                        eyebrow = label,
+                    )?.let { message = it }
                 } else {
                     platform.openInNewTab(api.documentUrl(api.printLink(), app.id))
                 }
@@ -1181,15 +1171,30 @@ private fun ListsCard(api: BwerasApi, platform: PortalPlatform, link: PrintLink?
         link?.let {
             val url = api.listUrl(it, options, format)
             if (platform.isDesktopApp && format != ListFormat.Print) {
-                // Office app: fetch the file and let the person choose where to save it
+                // Office app: the list's pages in the app's own preview, with a button to save the PDF, Word or Excel file
                 saving = format
                 savedPath = null
                 saveError = null
                 printNote = null
                 scope.launch {
                     try {
-                        val bytes = api.download(url)
-                        platform.saveFile(listFileName(options, format, platform), bytes)?.let { path -> savedPath = path }
+                        val pdf = api.download(api.listUrl(it, options, ListFormat.Pdf))
+                        val file = if (format == ListFormat.Pdf) null else api.download(url)
+                        val pages = withContext(Dispatchers.Default) { platform.renderPdfPages(pdf) }
+                        if (pages.isNullOrEmpty()) {
+                            platform.saveFile(listFileName(options, format, platform), file ?: pdf)?.let { path -> savedPath = path }
+                        } else {
+                            AppSignals.printPreview = PrintPreview(
+                                title = options.title.ifBlank { options.grouping.label } + " - " + (options.classLabel ?: "All classes"),
+                                fileName = listFileName(options, ListFormat.Pdf, platform),
+                                pdf = pdf,
+                                pages = pages,
+                                eyebrow = if (file == null) "PDF" else "${format.label} file",
+                                original = file,
+                                originalName = file?.let { listFileName(options, format, platform) },
+                                originalLabel = file?.let { "${format.label} file" },
+                            )
+                        }
                     } catch (e: Throwable) {
                         saveError = friendlyError(e, "Could not make the file")
                     } finally {
@@ -1312,7 +1317,7 @@ private fun ListsCard(api: BwerasApi, platform: PortalPlatform, link: PrintLink?
             }
             listOf(ListFormat.Pdf, ListFormat.Word, ListFormat.Excel).forEach { f ->
                 OutlinedButton(shape = Ws.Btn, border = Ws.BtnBorder, onClick = { go(f) }, enabled = ready && saving == null) {
-                    Text(if (saving == f) "Preparing…" else if (platform.isDesktopApp) "Save ${f.label}" else f.label, color = Brand.Navy900)
+                    Text(if (saving == f) "Preparing…" else f.label, color = Brand.Navy900)
                 }
             }
         }

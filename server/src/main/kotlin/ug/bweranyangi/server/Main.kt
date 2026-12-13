@@ -43,6 +43,7 @@ import ug.bweranyangi.server.admissions.DemoData
 import ug.bweranyangi.server.admissions.UploadedFile
 import ug.bweranyangi.server.desktop.desktopApp
 import ug.bweranyangi.server.admissions.admissionsApi
+import ug.bweranyangi.server.preview.previewRoutes
 import ug.bweranyangi.server.db.DatabaseFactory
 import ug.bweranyangi.server.notify.EmailService
 import ug.bweranyangi.server.admissions.admissionLists
@@ -410,6 +411,7 @@ fun Application.bwerasModule(config: AppConfig) {
         if (config.isDemo) demoMessages()
         publicApi(admissions, config)
         accountApi(auth)
+        previewRoutes(auth)
         websiteAdminApi(auth, website)
 
         get("/health") { call.respond(mapOf("status" to "ok")) }

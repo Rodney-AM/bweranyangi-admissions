@@ -97,6 +97,9 @@ class BwerasApi(
 ) {
     private val api get() = baseUrl.trimEnd('/') + "/api/v1"
 
+    /** The session token (the office app's document preview uses it) */
+    val token: String get() = staffToken
+
     suspend fun applications(group: ApplicantGroup): List<Application> =
         cached("applications/${group.query}") {
             client.get("$api/applications") {
