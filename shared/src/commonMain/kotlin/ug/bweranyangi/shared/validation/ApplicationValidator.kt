@@ -127,6 +127,7 @@ object ApplicationValidator {
         else if (!p.indexNumber.startsWith(p.centreNumber.trim() + "/")) e["ple.indexNumber"] = "Index number must begin with the centre number"
         if (p.examYear !in 2020..today.year) e["ple.examYear"] = "PLE year must be between 2020 and ${today.year}"
         if (Ple.subjects.any { p.grades[it] !in Ple.grades }) e["ple.grades"] = "Enter grades for all four PLE subjects"
+        else Ple.onlineLimitMessage(p.grades)?.let { e["ple.grades"] = it }
     }
 
     private fun validateUce(u: UceResults, today: SimpleDate, e: MutableMap<String, String>) {

@@ -27,7 +27,8 @@ import kotlin.random.Random
  * dozen transfers, with the mix of results and decisions a real admissions season has.
  *
  * Made the same way every time (fixed seed), so the ids never change and a demo database that
- * already has some of them only gets the missing ones. Admission numbers are given when saved.
+ * already has some of them only gets the missing ones. Online S.1 applicants all have C4 or better in
+ * every subject, as the online form requires; [retiredIds] are an earlier S.1 set without that rule. Admission numbers are given when saved.
  * Names, phone numbers and NINs are made up; emails use example.com, which can never reach anyone.
  */
 internal object DemoApplicants {
@@ -94,13 +95,15 @@ internal object DemoApplicants {
     private val seasonStart = LocalDate.of(2026, 10, 1)
     private fun at(day: LocalDate, r: Random) = "${day}T%02d:%02d:00Z".format(5 + r.nextInt(11), r.nextInt(60))
 
-    /** Four PLE grades adding up to [agg] (4 to 36) */
-    private fun Random.gradesFor(agg: Int): List<String> {
-        val pts = MutableList(4) { 1 }
-        var left = agg - 4
-        while (left > 0) { val i = nextInt(4); if (pts[i] < 9) { pts[i]++; left-- } }
-        return pts.map { Ple.grades[it - 1] }
+    /** Four PLE grades from D1 to C4, the range that can apply online */
+    private fun Random.onlineGrades(): List<String> = List(4) {
+        val x = nextInt(100)
+        when { x < 18 -> "D1"; x < 50 -> "D2"; x < 80 -> "C3"; else -> "C4" }
     }
+
+    /** A walk-in entered by the office with one subject below C4 */
+    private fun Random.gradesWithOneWeak(): List<String> =
+        onlineGrades().toMutableList().also { it[nextInt(4)] = pick(listOf("C5", "C5", "C6", "P7")) }
 
     private fun Random.guardian(surname: String, district: String, n: Int): Guardian {
         val mother = chance(0.45)
@@ -166,6 +169,9 @@ internal object DemoApplicants {
 
     val all: List<Application> by lazy { build() }
 
+    /** First S.1 sample set (before the C4 rule), removed from demo databases that still have it */
+    val retiredIds: List<String> = (1..350).map { "demo-s1-g" + it.toString().padStart(3, '0') }
+
     private fun build(): List<Application> {
         val r = Random(20261213)
         var slips = 1
@@ -180,30 +186,32 @@ internal object DemoApplicants {
             val name = "$surname ${r.pick(given)}"
             val district = r.district()
             val town = if (r.chance(0.5)) district else r.pick(listOf("Ishaka", "Kabwohe", "Kitagata", "Rwashamaire", "Kihihi", "Ruhinda", "Kyabugimbi", "Bugongi", "Kagango", "Nyakashaka"))
-            val agg = r.around(15.0, 6.5, 4, 36)
             val walkIn = n % 29 == 0
+            // Online applicants need C4 or better in every subject; the office may enter a walk-in with a weaker grade
+            val grades = if (walkIn && r.chance(0.4)) r.gradesWithOneWeak() else r.onlineGrades()
+            val agg = grades.sumOf { Ple.points(it) }
             val late = !walkIn && n % 17 == 0
             val centre = (100000 + r.nextInt(899999)).toString()
             val school = r.pick(primaryKinds).format(town)
             val created = r.day(late)
             val status = when {
-                walkIn -> if (agg <= 16) ApplicationStatus.Admitted else ApplicationStatus.UnderReview
+                walkIn -> if (agg <= 12) ApplicationStatus.Admitted else ApplicationStatus.UnderReview
                 late -> if (r.chance(0.6)) ApplicationStatus.Submitted else ApplicationStatus.UnderReview
                 created > LocalDate.of(2026, 12, 5) -> if (r.chance(0.7)) ApplicationStatus.Submitted else ApplicationStatus.UnderReview
-                agg <= 12 -> if (r.chance(0.92)) ApplicationStatus.Admitted else ApplicationStatus.UnderReview
-                agg <= 15 -> r.pick(listOf(ApplicationStatus.Admitted, ApplicationStatus.Admitted, ApplicationStatus.UnderReview, ApplicationStatus.Submitted))
-                agg <= 19 -> r.pick(listOf(ApplicationStatus.Waitlisted, ApplicationStatus.Waitlisted, ApplicationStatus.UnderReview, ApplicationStatus.Submitted, ApplicationStatus.Admitted))
-                agg <= 23 -> r.pick(listOf(ApplicationStatus.Rejected, ApplicationStatus.Waitlisted, ApplicationStatus.Submitted))
+                agg <= 8 -> if (r.chance(0.92)) ApplicationStatus.Admitted else ApplicationStatus.UnderReview
+                agg <= 10 -> r.pick(listOf(ApplicationStatus.Admitted, ApplicationStatus.Admitted, ApplicationStatus.UnderReview, ApplicationStatus.Submitted))
+                agg <= 12 -> r.pick(listOf(ApplicationStatus.Waitlisted, ApplicationStatus.Waitlisted, ApplicationStatus.UnderReview, ApplicationStatus.Submitted, ApplicationStatus.Admitted))
+                agg <= 14 -> r.pick(listOf(ApplicationStatus.Rejected, ApplicationStatus.Waitlisted, ApplicationStatus.Submitted))
                 else -> if (r.chance(0.8)) ApplicationStatus.Rejected else ApplicationStatus.Submitted
             }
             val dob = LocalDate.of(2012, 9, 1).plusDays(r.nextInt(600).toLong()).toString()
             var app = Application(
-                id = "demo-s1-g" + n.toString().padStart(3, '0'),
+                id = "demo-s1-p" + n.toString().padStart(3, '0'),
                 entryClass = EntryClass.S1,
-                learner = Learner(name, dob, "Ugandan", "LIN2026S1G" + n.toString().padStart(4, '0'), null, r.religion()),
+                learner = Learner(name, dob, "Ugandan", "LIN2026S1P" + n.toString().padStart(4, '0'), null, r.religion()),
                 guardian = r.guardian(surname, district, person),
                 residence = if (r.chance(0.88)) Residence.Boarding else Residence.Day,
-                ple = PleResults(school, centre, "$centre/" + (1 + r.nextInt(180)).toString().padStart(3, '0'), 2025, Ple.subjects.zip(r.gradesFor(agg)).toMap()),
+                ple = PleResults(school, centre, "$centre/" + (1 + r.nextInt(180)).toString().padStart(3, '0'), 2025, Ple.subjects.zip(grades).toMap()),
                 status = ApplicationStatus.Submitted,
                 late = late,
                 createdAt = "", updatedAt = "",

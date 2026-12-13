@@ -34,6 +34,17 @@ class ValidatorTest {
 
     @Test fun validS1Passes() = assertTrue(ApplicationValidator.validate(s1(), today).isValid)
 
+    @Test
+    fun s1OnlineNeedsC4OrBetterInEverySubject() {
+        assertTrue(ApplicationValidator.validate(s1(listOf("C4", "C4", "C4", "C4")), today).isValid)
+        listOf("C5", "C6", "P7", "P8", "F9").forEach { weak ->
+            val result = ApplicationValidator.validate(s1(listOf("D1", "D1", weak, "D2")), today)
+            assertFalse(result.isValid, "$weak should stop the application")
+            assertTrue(result["ple.grades"]!!.contains("Integrated Science ($weak)"))
+        }
+        assertEquals(listOf("Mathematics", "Social Studies with RE"), Ple.belowOnlineLimit(Ple.subjects.zip(listOf("D1", "C5", "C3", "F9")).toMap()))
+    }
+
     @Test fun badPhoneFails() {
         val app = s1().let { it.copy(guardian = it.guardian.copy(phone = "0772")) }
         assertFalse(ApplicationValidator.validate(app, today).isValid)

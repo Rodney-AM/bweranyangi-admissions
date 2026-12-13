@@ -1,5 +1,15 @@
 # Changelog - Website & Online Admissions edition
 
+## 2026-12-13 (2) - S.1 online applications need C4 or better in every PLE subject
+- A learner with any PLE subject below C4 (C5, C6, P7, P8 or F9) cannot apply online for S.1. The form says which
+  subject is below C4 as soon as the grade is chosen, the Next / Submit button will not go on, and the server
+  refuses such an application even if the form is bypassed. The parent is asked to contact the Admissions Office.
+- The S.1 grades step says "Every subject must be C4 or better to apply online", and the S.1 requirements on the
+  website list it.
+- The office can still enter such a learner as a walk-in.
+- Demo data: the sample S.1 applicants follow the rule (a few walk-ins have one weaker grade). The earlier S.1
+  sample set is replaced on the next start; other applicants are not touched.
+
 ## 2026-12-13 - A full admissions season to try (demo mode only)
 - Demo mode now has a whole intake of made-up applicants: about 350 for S.1 (PLE aggregates 4 to 36, from 21
   districts and many primary schools), 150 for S.5 across the science and arts combinations, and 36 transfers for

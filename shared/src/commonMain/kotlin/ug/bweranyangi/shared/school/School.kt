@@ -141,6 +141,7 @@ object Admissions {
 
     val s1Requirements = listOf(
         "PLE result slip (or index number while awaiting the slip)",
+        "C4 or better in every PLE subject to apply online",
         "Learner Identification Number (LIN), if available",
         "Recent passport photo of the learner",
         "Parent / guardian's phone number and National ID",

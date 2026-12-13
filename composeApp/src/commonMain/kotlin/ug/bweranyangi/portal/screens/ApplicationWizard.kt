@@ -305,6 +305,7 @@ private fun PleStep(compact: Boolean, v: (String) -> String, set: (String, Strin
     FormField("Year of PLE", v(Keys.PLE_YEAR), { set(Keys.PLE_YEAR, it) }, errors[Keys.PLE_YEAR], keyboardType = KeyboardType.Number)
 
     Text("Grades in the four PLE subjects", fontWeight = FontWeight.SemiBold, color = Brand.Navy900)
+    Text("Every subject must be ${Ple.ONLINE_WEAKEST_GRADE} or better to apply online.", color = Brand.Muted, fontSize = 13.sp)
     Ple.subjects.indices.chunked(2).forEach { pair ->
         FieldPair(
             compact,
@@ -319,7 +320,7 @@ private fun PleStep(compact: Boolean, v: (String) -> String, set: (String, Strin
         Pill("Division ${Ple.division(aggregate)}", Brand.Navy50, Brand.Navy900)
         Text("calculated automatically", color = Brand.Muted, fontSize = 12.sp)
     }
-    errors[Keys.PLE_GRADES]?.let { Text(it, color = Brand.Err, fontSize = 13.sp) }
+    (Ple.onlineLimitMessage(grades) ?: errors[Keys.PLE_GRADES])?.let { Text(it, color = Brand.Err, fontSize = 13.sp) }
 }
 
 @Composable

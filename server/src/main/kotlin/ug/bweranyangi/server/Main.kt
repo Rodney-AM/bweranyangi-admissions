@@ -38,6 +38,7 @@ import kotlinx.io.readByteArray
 import org.slf4j.LoggerFactory
 import ug.bweranyangi.server.admissions.AdmissionsService
 import ug.bweranyangi.server.admissions.ApplicationRepository
+import ug.bweranyangi.server.admissions.DemoApplicants
 import ug.bweranyangi.server.admissions.DemoData
 import ug.bweranyangi.server.admissions.UploadedFile
 import ug.bweranyangi.server.desktop.desktopApp
@@ -132,6 +133,7 @@ fun Application.bwerasModule(config: AppConfig) {
 
     // Demo mode: add any sample applicants the database does not have yet (keeps everything already there)
     if (config.isDemo) {
+        repo.deleteDemo(DemoApplicants.retiredIds).takeIf { it > 0 }?.let { log.info("Removed {} older demo applications", it) }
         val missing = DemoData.applications.filter { repo.find(it.id) == null }
         missing.forEach { app ->
             val numbered = if (app.status == ug.bweranyangi.shared.model.ApplicationStatus.Admitted && app.admissionNumber == null) {

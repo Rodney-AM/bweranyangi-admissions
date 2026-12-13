@@ -2,7 +2,9 @@ package ug.bweranyangi.server.admissions
 
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.ResultRow
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
 import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
@@ -56,6 +58,11 @@ class ApplicationRepository(private val db: Database) {
         ApplicationsTable.selectAll()
             .where { ApplicationsTable.entryClass inList labels }
             .map { it.toApplication() }
+    }
+
+    /** Demo mode only: removes retired sample applicants by id. Returns how many were removed. */
+    fun deleteDemo(ids: Collection<String>): Int = transaction(db) {
+        ids.filter { it.startsWith("demo-") }.chunked(500).sumOf { part -> ApplicationsTable.deleteWhere { ApplicationsTable.id inList part } }
     }
 
     fun count(): Long = transaction(db) { ApplicationsTable.selectAll().count() }

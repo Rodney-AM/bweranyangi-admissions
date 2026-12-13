@@ -211,6 +211,7 @@ private fun FlowContent.pleSection(state: FormState) {
         }
         div("grades-box ${if (state.e("ple.grades") != null) "has-error" else ""}") {
             p("strong-text") { +"Grades in the four PLE subjects" }
+            p("muted small") { +"Every subject must be ${Ple.ONLINE_WEAKEST_GRADE} or better to apply online." }
             div("grades") {
                 Ple.subjects.forEachIndexed { i, subject ->
                     div("field") {
@@ -225,7 +226,7 @@ private fun FlowContent.pleSection(state: FormState) {
                 }
             }
             p("agg") { span { id = "ple-agg"; +"Aggregate - • Division -" }; span("muted small") { +" calculated automatically" } }
-            state.e("ple.grades")?.let { p("error") { +it } }
+            p("error") { id = "ple-limit"; attributes["role"] = "alert"; if (state.e("ple.grades") == null) attributes["hidden"] = "hidden"; +(state.e("ple.grades") ?: "") }
         }
         script {
             unsafe {
@@ -233,7 +234,13 @@ private fun FlowContent.pleSection(state: FormState) {
                 (function(){
                   var s=[].slice.call(document.querySelectorAll('select[data-ple]'));var o=document.getElementById('ple-agg');
                   function u(){var t=0;s.forEach(function(x){t+=parseInt(x.value.replace(/\D/g,''))||9});
-                    var d=t<=12?'1':t<=23?'2':t<=29?'3':t<=34?'4':'U';o.textContent='Aggregate '+t+' • Division '+d;}
+                    var d=t<=12?'1':t<=23?'2':t<=29?'3':t<=34?'4':'U';o.textContent='Aggregate '+t+' • Division '+d;
+                    var low=s.filter(function(x){return (parseInt(x.value.replace(/\D/g,''))||9)>4}).map(function(x){
+                      var l=document.querySelector('label[for="'+x.id+'"]');return (l?l.textContent:'')+' ('+x.value+')'});
+                    var m=document.getElementById('ple-limit');var f=s.length?s[0].form:null;
+                    if(m){if(low.length){m.textContent='To apply online for S.1, every PLE subject must be C4 or better. Below C4: '+low.join(', ')+'. Please contact the school\'s Admissions Office.';m.hidden=false;}
+                      else{m.hidden=true;}}
+                    if(f){[].slice.call(f.querySelectorAll('button[type=submit]')).forEach(function(b){b.disabled=low.length>0;});}}
                   s.forEach(function(x){x.addEventListener('change',u)});u();
                 })();
                 """.trimIndent()
