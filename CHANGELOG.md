@@ -1,5 +1,9 @@
 # Changelog - Website & Online Admissions edition
 
+## 2026-12-13 (5) - The parent's phone is no longer called a Mobile Money number
+- The application form (website, basic form and office app) now asks for the parent's "Phone number". The school is
+  paid only into its Stanbic Bank and Jubilee SACCO accounts and has no mobile money numbers.
+
 ## 2026-12-13 (4) - Add a house, and documents shown inside the office app
 - Dormitories: an "Add a house" button for a new block. Enter the house name, abbreviation and the classes it takes,
   then each room with its triple and double beds; the capacity of each room and the total add up as you type.

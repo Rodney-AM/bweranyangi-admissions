@@ -79,7 +79,7 @@ data class Learner(
 data class Guardian(
     val fullName: String,
     val relationship: String,
-    /** E.164, e.g. +256772123456 - also the Mobile Money number */
+    /** E.164, e.g. +256772123456 */
     val phone: String,
     val altPhone: String? = null,
     val email: String? = null,
