@@ -1,5 +1,9 @@
 # Changelog - Website & Online Admissions edition
 
+## 2026-12-13 (4) - The parent's phone is no longer called a Mobile Money number
+- The application form (website, basic form and office app) now asks for the parent's "Phone number". The school is
+  paid only into its Stanbic Bank and Jubilee SACCO accounts and has no mobile money numbers.
+
 ## 2026-12-13 (2) - S.1 online applications need C4 or better in every PLE subject
 - A learner with any PLE subject below C4 (C5, C6, P7, P8 or F9) cannot apply online for S.1. The form says which
   subject is below C4 as soon as the grade is chosen, the Next / Submit button will not go on, and the server

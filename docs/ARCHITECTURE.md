@@ -4,7 +4,7 @@
 - **One language (Kotlin) everywhere** - website, backend, Desktop, Web, Android and iOS apps.
 - **One central platform** - shared login, one database, shared rules; new systems (library,
   fees, results, HR…) plug in as modules instead of separate products.
-- **Works in Uganda** - light pages for slow mobile data, Mobile Money first, SMS-friendly.
+- **Works in Uganda** - light pages for slow mobile data, fees through SchoolPay and the school's bank accounts, SMS-friendly.
 
 ## Shape: a modular monolith that can split later
 

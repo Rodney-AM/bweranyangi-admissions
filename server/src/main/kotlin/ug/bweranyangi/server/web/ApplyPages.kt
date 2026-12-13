@@ -152,7 +152,7 @@ fun FlowContent.applicationFormPage(cls: EntryClass, state: FormState) {
                         textField(state, "guardian.relationship", "Relationship", placeholder = "Mother, Father, Guardian…")
                         textField(state, "guardian.nin", "Parent's National ID number (NIN)", hint = "14 characters on the national ID, starting CM or CF", placeholder = "CM12345678ABCD", required = false, mono = true)
                         textField(state, "guardian.passport", "Passport number (only if the parent has no Ugandan national ID)", required = false, mono = true)
-                        textField(state, "guardian.phone", "Phone (Mobile Money number)", type = InputType.tel, placeholder = "0772 123456", mono = true)
+                        textField(state, "guardian.phone", "Phone number", type = InputType.tel, placeholder = "0772 123456", mono = true)
                         textField(state, "guardian.altPhone", "Alternative phone", type = InputType.tel, required = false, mono = true)
                         textField(state, "guardian.email", "Email (for the confirmation and admission letter)", type = InputType.email, required = false)
                         textField(state, "guardian.district", "Home district", default = "Bushenyi")
