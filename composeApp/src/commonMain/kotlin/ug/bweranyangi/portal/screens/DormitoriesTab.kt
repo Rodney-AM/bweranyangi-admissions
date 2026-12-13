@@ -159,7 +159,7 @@ fun DormitoriesTab(platform: PortalPlatform, sessionToken: String, compact: Bool
     }
 
     if (editing) {
-        DormitoryEditor(v.houses, busy, compact, onCancel = { editing = false }) { houses ->
+        DormitoryEditor(v.houses, v.takenCounted, busy, compact, onCancel = { editing = false }) { houses ->
             run {
                 view = api.saveDormitories(houses)
                 editing = false
@@ -302,13 +302,14 @@ private fun BedBar(beds: Int, taken: Int, placed: Int, thin: Boolean = false) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DormitoryEditor(start: List<DormHouse>, busy: Boolean, compact: Boolean, onCancel: () -> Unit, onSave: (List<DormHouse>) -> Unit) {
+private fun DormitoryEditor(start: List<DormHouse>, takenCounted: Boolean, busy: Boolean, compact: Boolean, onCancel: () -> Unit, onSave: (List<DormHouse>) -> Unit) {
     var houses by remember(start) { mutableStateOf(start) }
     val problems = Dormitories.problems(houses)
     fun update(i: Int, f: (DormHouse) -> DormHouse) { houses = houses.mapIndexed { j, h -> if (j == i) f(h) else h } }
 
     InfoStrip(
-        "Each term, enter the beds continuing students use in each house; the rest are free for newly admitted learners. " +
+        (if (takenCounted) "Beds used by continuing students are counted from the students register. "
+        else "Each term, enter the beds continuing students use in each house; the rest are free for newly admitted learners. ") +
             "A triple bed sleeps 3 and a double bed 2. Leave the classes empty for a house that takes every class.",
         Brand.Gold50, Brand.Navy900,
     )
@@ -333,8 +334,12 @@ private fun DormitoryEditor(start: List<DormHouse>, busy: Boolean, compact: Bool
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SmallField("House", h.name, 220) { v -> update(i) { it.copy(name = v.take(40)) } }
                 SmallField("Abbreviation", h.abbreviation, 120) { v -> update(i) { it.copy(abbreviation = v.uppercase().take(6)) } }
-                SmallField("Beds used by continuing students", if (h.takenBeds == 0) "" else h.takenBeds.toString(), 260, number = true) { v ->
-                    update(i) { it.copy(takenBeds = v.filter(Char::isDigit).take(4).toIntOrNull() ?: 0) }
+                if (takenCounted) {
+                    Text("${h.takenBeds} beds used by continuing students (from the students register)", color = Ws.Soft, fontSize = 13.sp, modifier = Modifier.padding(top = 18.dp))
+                } else {
+                    SmallField("Beds used by continuing students", if (h.takenBeds == 0) "" else h.takenBeds.toString(), 260, number = true) { v ->
+                        update(i) { it.copy(takenBeds = v.filter(Char::isDigit).take(4).toIntOrNull() ?: 0) }
+                    }
                 }
             }
             Text("Classes (none = every class)", color = Ws.Soft, fontSize = 12.sp)

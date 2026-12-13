@@ -94,7 +94,12 @@ data class DormitoryReport(
 
 /** GET /api/v1/dormitories: the houses as set, and how full they are */
 @Serializable
-data class DormitoriesView(val houses: List<DormHouse>, val report: DormitoryReport)
+data class DormitoriesView(
+    val houses: List<DormHouse>,
+    val report: DormitoryReport,
+    /** True on the full platform: beds taken are counted from the students register, not entered */
+    val takenCounted: Boolean = false,
+)
 
 /** Body of PUT /api/v1/dormitories */
 @Serializable

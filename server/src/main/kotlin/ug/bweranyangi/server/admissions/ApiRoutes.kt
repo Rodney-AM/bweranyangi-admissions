@@ -151,12 +151,12 @@ fun Route.admissionsApi(service: AdmissionsService, config: AppConfig, auth: Aut
     route("/api/v1/dormitories") {
         get {
             call.staffUser(config, auth) ?: return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
-            call.respond(DormitoriesView(service.settings().dormitories, service.dormitoryReport()))
+            call.respond(DormitoriesView(service.liveDormitories(), service.dormitoryReport(), service.takenCounted))
         }
         put {
             val user = call.staffUser(config, auth) ?: return@put call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
             val body = call.receive<DormitoriesRequest>()
-            call.answer { service.saveDormitories(body, user); DormitoriesView(service.settings().dormitories, service.dormitoryReport()) }
+            call.answer { service.saveDormitories(body, user); DormitoriesView(service.liveDormitories(), service.dormitoryReport(), service.takenCounted) }
         }
         /** Give a bed to every admitted learner still without one (all classes) */
         post("/allocate") {

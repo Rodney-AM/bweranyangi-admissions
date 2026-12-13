@@ -238,6 +238,34 @@ class AdmissionsService(
     fun admittedAll(): List<Application> =
         repo.list(EntryClass.entries).filter { it.status == ApplicationStatus.Admitted }
 
+    /**
+     * Full platform: beds used by continuing students, counted per house from the students register.
+     * Unset (admissions only): the Director of Studies enters them each term.
+     */
+    var continuingBeds: (() -> Map<String, Int>)? = null
+
+    val takenCounted: Boolean get() = continuingBeds != null
+
+    /** The settings, with the beds taken counted from the students register when the platform provides it */
+    private fun live(): AdmissionSettings {
+        val s = settings()
+        val count = counted() ?: return s
+        return s.copy(dormitories = s.dormitories.map { it.copy(takenBeds = (count[it.name] ?: 0).coerceAtMost(it.beds)) })
+    }
+
+    // Counting the register reads every learner, so one count serves a burst of placements (10 seconds)
+    private var countedAt = 0L
+    private var lastCount: Map<String, Int>? = null
+    private fun counted(): Map<String, Int>? {
+        val source = continuingBeds ?: return null
+        val now = System.currentTimeMillis()
+        if (lastCount == null || now - countedAt > 10_000) { lastCount = source(); countedAt = now }
+        return lastCount
+    }
+
+    /** Houses as they stand now (beds taken counted where the platform can) */
+    fun liveDormitories(): List<DormHouse> = live().dormitories
+
     /** True when the learner's house and room both exist in the current houses */
     private fun hasBed(app: Application, s: AdmissionSettings): Boolean = s.house(app.house)?.room(app.room) != null
 
@@ -279,7 +307,7 @@ class AdmissionsService(
     fun placeIfMissing(id: String): Application? {
         val app = repo.find(id) ?: return null
         if (app.status != ApplicationStatus.Admitted) return app
-        val s = settings()
+        val s = live()
         if (app.stream != null && hasBed(app, s)) return app
         val others = admittedAll().filter { it.id != app.id }
         val sameClass = others.filter { it.entryClass == app.entryClass }
@@ -298,7 +326,7 @@ class AdmissionsService(
 
     /** Beds per house and room, and who is still without one */
     fun dormitoryReport(): DormitoryReport {
-        val s = settings()
+        val s = live()
         val admitted = admittedAll()
         val houses = s.dormitories.map { h ->
             val here = admitted.filter { it.house == h.name && h.room(it.room) != null }
@@ -320,8 +348,11 @@ class AdmissionsService(
     /** The Director of Studies changes the houses, rooms, beds or beds taken by continuing students */
     fun saveDormitories(r: DormitoriesRequest, by: UserProfile): DormitoryReport {
         if (by.role != Role.Admin) throw ForbiddenException("Only the Director of Studies can change the houses and beds")
+        val stored = settings().dormitories
         val clean = r.houses.map { h ->
             h.copy(
+                // Counted from the students register on the full platform: keep what was stored
+                takenBeds = if (takenCounted) stored.firstOrNull { it.name == h.name }?.takenBeds ?: 0 else h.takenBeds,
                 name = h.name.trim().take(40), abbreviation = h.abbreviation.trim().uppercase().take(6),
                 rooms = h.rooms.map { it.copy(label = it.label.trim().take(12)) },
                 classes = h.classes.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
@@ -412,7 +443,7 @@ class AdmissionsService(
     /** Places every admitted learner of the class who has no stream or house yet (e.g. admitted before the houses were set) */
     fun allocateMissing(cls: EntryClass): Int {
         val missing = repo.list(listOf(cls))
-            .let { list -> val s = settings(); list.filter { it.status == ApplicationStatus.Admitted && (it.stream == null || !hasBed(it, s)) } }
+            .let { list -> val s = live(); list.filter { it.status == ApplicationStatus.Admitted && (it.stream == null || !hasBed(it, s)) } }
             .sortedBy { it.admissionNumber ?: it.id }
         missing.forEach { placeIfMissing(it.id) }
         return missing.size
@@ -426,7 +457,7 @@ class AdmissionsService(
     fun setPlacement(id: String, stream: String?, house: String?, room: String?, by: UserProfile): Application? {
         val app = repo.find(id) ?: return null
         if (app.status != ApplicationStatus.Admitted) throw BadRequestException("Only admitted learners are placed in streams and houses")
-        val s = settings()
+        val s = live()
         val st = stream?.trim()?.takeIf { it.isNotEmpty() }
         if (st != null && !Streams.isValid(st)) throw BadRequestException("A stream is a letter, e.g. A")
         val h = house?.trim()?.takeIf { it.isNotEmpty() }?.let { s.house(it) ?: throw BadRequestException("$it is not one of the houses") }
@@ -619,6 +650,7 @@ class AdmissionsService(
      * Only while no house has any beds marked taken.
      */
     fun seedDemoDormitories() {
+        if (takenCounted) return
         val s = settings()
         if (s.dormitories.any { it.takenBeds > 0 }) return
         store(s.copy(dormitories = s.dormitories.map { it.copy(takenBeds = (it.beds * 0.85).toInt()) }))
