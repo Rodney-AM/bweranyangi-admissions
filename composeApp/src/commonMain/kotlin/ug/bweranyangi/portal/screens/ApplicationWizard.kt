@@ -211,7 +211,7 @@ fun ApplicationWizard(
                 )
                 FieldPair(
                     compact,
-                    { FormField("Phone (Mobile Money number)", v(Keys.G_PHONE), { x -> set(Keys.G_PHONE, x) }, errors[Keys.G_PHONE], it, placeholder = "0772 123456", keyboardType = KeyboardType.Phone) },
+                    { FormField("Phone number", v(Keys.G_PHONE), { x -> set(Keys.G_PHONE, x) }, errors[Keys.G_PHONE], it, placeholder = "0772 123456", keyboardType = KeyboardType.Phone) },
                     { FormField("Alternative phone", v(Keys.G_ALT_PHONE), { x -> set(Keys.G_ALT_PHONE, x) }, errors[Keys.G_ALT_PHONE], it, required = false, keyboardType = KeyboardType.Phone) },
                 )
                 FieldPair(

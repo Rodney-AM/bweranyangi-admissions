@@ -17,14 +17,15 @@ enum class ListColumn(val key: String, val label: String, val width: Int, val de
     Religion("rel", "Religion", 12),
     Class("class", "Class", 8, true),
     House("house", "House", 12, true),
+    Room("room", "Room", 6, true),
     Results("results", "Results", 12),
     Combination("comb", "Combination", 9),
     IndexNo("index", "Index no.", 14),
     FormerSchool("school", "Former school", 22),
     Parent("parent", "Parent / guardian", 20),
     Relationship("relation", "Relationship", 10),
-    Phone("phone", "Phone", 13, true),
-    AltPhone("phone2", "Other phone", 13),
+    Phone("phone", "Phone", 15, true),
+    AltPhone("phone2", "Other phone", 15),
     ParentNin("pnin", "Parent NIN / passport", 18),
     Email("email", "Email", 22),
     District("district", "District", 12),
@@ -43,7 +44,8 @@ enum class ListColumn(val key: String, val label: String, val width: Int, val de
 enum class ListGrouping(val key: String, val label: String) {
     None("none", "General admission list"),
     Stream("stream", "Stream lists"),
-    House("house", "House / dormitory lists"),
+    House("house", "House lists"),
+    Room("room", "Room lists (one page per room)"),
 }
 
 enum class ListSort(val key: String, val label: String) {
@@ -68,6 +70,8 @@ data class ListOptions(
     /** Only these houses (empty = all) */
     val houses: List<String> = emptyList(),
     val confirmedOnly: Boolean = false,
+    /** Only admitted learners still without a house and room */
+    val withoutBedOnly: Boolean = false,
     val columns: List<ListColumn> = ListColumn.defaults,
     val sort: ListSort = ListSort.Name,
     /** Optional heading, e.g. "Reporting day register" */
@@ -82,6 +86,7 @@ data class ListOptions(
         if (streams.isNotEmpty()) add("streams=${enc(streams.joinToString(","))}")
         if (houses.isNotEmpty()) add("houses=${enc(houses.joinToString("|"))}")
         if (confirmedOnly) add("only=confirmed")
+        if (withoutBedOnly) add("nobed=1")
         add("cols=${columns.joinToString(",") { it.key }}")
         add("sort=${sort.key}")
         if (title.isNotBlank()) add("title=${enc(title)}")
@@ -95,6 +100,7 @@ data class ListOptions(
             streams = q("streams")?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty(),
             houses = q("houses")?.split("|")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty(),
             confirmedOnly = q("only") == "confirmed",
+            withoutBedOnly = q("nobed") == "1",
             columns = q("cols")?.split(",")?.mapNotNull { ListColumn.byKey(it.trim()) }?.distinct()?.ifEmpty { null } ?: ListColumn.defaults,
             sort = ListSort.entries.firstOrNull { it.key == q("sort") } ?: ListSort.Name,
             title = q("title").orEmpty().take(120),

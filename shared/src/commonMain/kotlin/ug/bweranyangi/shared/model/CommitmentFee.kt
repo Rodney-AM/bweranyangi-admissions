@@ -93,8 +93,8 @@ data class AdmissionSettings(
     val collectionInstructions: String = "After paying, come to the school's Admissions Office (Monday to Friday, 8:00 am to 5:00 pm) with the bank receipt to collect the admission form.",
     /** Send the SMS and email automatically as soon as a learner is admitted */
     val autoNotify: Boolean = true,
-    /** Houses / dormitories (placeholders until the school confirms the names) */
-    val houses: List<String> = listOf("House 1", "House 2", "House 3", "House 4", "House 5"),
+    /** Houses (dormitories) with their rooms and beds; every learner is a boarder */
+    val dormitories: List<DormHouse> = Dormitories.bweranyangi,
     /**
      * Most learners in one stream, per class label ("S.1" -> 100). Streams are not fixed: a new stream
      * (A, B, C…) opens when the others are full, and "Balance streams" shares learners evenly across
@@ -109,6 +109,11 @@ data class AdmissionSettings(
     /** Places available per class label ("S.1" -> 400); 0 or missing = no limit set */
     val places: Map<String, Int> = emptyMap(),
 ) {
+    /** House names in the school's order */
+    val houses: List<String> get() = dormitories.map { it.name }
+
+    fun house(name: String?): DormHouse? = dormitories.firstOrNull { it.name == name }
+
     fun placesFor(cls: EntryClass): Int = places[cls.label] ?: 0
 
     /** Late only applies to the main intakes; transfers are taken whenever vacancies arise */
@@ -149,7 +154,7 @@ data class FeeReceiptRequest(
 
 /** Body of POST /api/v1/applications/{id}/placement - change stream and/or house */
 @Serializable
-data class PlacementRequest(val stream: String?, val house: String?)
+data class PlacementRequest(val stream: String?, val house: String?, val room: String? = null)
 
 /** Short-lived link key for printable lists (so the session token never appears in a URL) */
 @Serializable

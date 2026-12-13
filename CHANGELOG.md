@@ -1,5 +1,37 @@
 # Changelog - Website & Online Admissions edition
 
+## 2026-12-13 (5) - The parent's phone is no longer called a Mobile Money number
+- The application form (website, basic form and office app) now asks for the parent's "Phone number". The school is
+  paid only into its Stanbic Bank and Jubilee SACCO accounts and has no mobile money numbers.
+
+## 2026-12-13 (4) - Add a house, and documents shown inside the office app
+- Dormitories: an "Add a house" button for a new block. Enter the house name, abbreviation and the classes it takes,
+  then each room with its triple and double beds; the capacity of each room and the total add up as you type.
+  New beds go to learners still without one with "Place them now". Two houses cannot share a name or abbreviation.
+- The office app shows documents in its own preview instead of a browser or another program: PDFs and photos as
+  before, and now Word, Excel and PowerPoint files too (the school's server turns them into a PDF for the preview;
+  the file itself can still be saved or opened in its program from the preview). This covers parents' uploaded
+  documents, the website's photos and published documents, and the admission lists: PDF, Word and Excel open in
+  the preview with a button to save that file.
+- The phone column on lists is a little wider, so numbers stay on one line.
+
+## 2026-12-13 (3) - Dormitories: houses, rooms and beds
+- The 20 houses as the school filled them in: 45 rooms with triple beds (3 each) and double beds (2 each),
+  2,348 beds in all. "Sylvia Morris" is spelled so. In Balya and Crested Crane the room capacities follow the bed
+  counts (56 and 57; 56 and 53), which match the house totals.
+- New Dormitories page: beds per house and room, beds used by continuing students, newly admitted learners placed,
+  beds free, and who is still without a bed. Tap a house to see its rooms and classes.
+- Every admitted learner gets a house and a room automatically, never beyond the free beds. Each class is spread
+  across the houses in proportion to their free beds, then the emptiest room. With no free bed she waits on the
+  "without a bed" list; "Place them now" gives the waiting learners any beds that have come free.
+- The Director of Studies edits the houses: the beds continuing students use each term (shared across the rooms in
+  proportion to their beds), rooms, triple and double beds, and classes a house takes (e.g. S.5 and S.6 only).
+- The office can move a learner to another house and room; a full room or a house for other classes is refused.
+- Lists: house lists (one page per house), room lists (one page per room), and "learners without a bed", in print,
+  PDF, Word and Excel. New Room column. The old houses box in Fees & settings is gone.
+- Demo: about 85% of each house is used by continuing students; earlier sample learners marked as day scholars are
+  boarders (Bweranyangi is full boarding), and learners in the old placeholder houses get a bed in the real ones.
+
 ## 2026-12-13 (2) - S.1 online applications need C4 or better in every PLE subject
 - A learner with any PLE subject below C4 (C5, C6, P7, P8 or F9) cannot apply online for S.1. The form says which
   subject is below C4 as soon as the grade is chosen, the Next / Submit button will not go on, and the server

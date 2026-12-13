@@ -43,6 +43,7 @@ import ug.bweranyangi.server.admissions.DemoData
 import ug.bweranyangi.server.admissions.UploadedFile
 import ug.bweranyangi.server.desktop.desktopApp
 import ug.bweranyangi.server.admissions.admissionsApi
+import ug.bweranyangi.server.preview.previewRoutes
 import ug.bweranyangi.server.db.DatabaseFactory
 import ug.bweranyangi.server.notify.EmailService
 import ug.bweranyangi.server.admissions.admissionLists
@@ -143,11 +144,16 @@ fun Application.bwerasModule(config: AppConfig) {
             repo.save(numbered)
         }
         if (missing.isNotEmpty()) log.info("Added {} demo applications", missing.size)
+        // Full boarding: earlier sample learners marked as day scholars become boarders
+        repo.list(ug.bweranyangi.shared.model.EntryClass.entries)
+            .filter { it.id.startsWith("demo-") && it.residence != ug.bweranyangi.shared.model.Residence.Boarding }
+            .forEach { repo.save(it.copy(residence = ug.bweranyangi.shared.model.Residence.Boarding)) }
     }
     if (config.isDemo) {
         admissions.seedDemoSettings()
-        // Demo learners admitted before streams and houses existed get placed too
-        ug.bweranyangi.shared.model.EntryClass.entries.forEach { admissions.allocateMissing(it) }
+        admissions.seedDemoDormitories()
+        // Demo learners admitted before the houses and beds existed (or in a house that is gone) get a bed too
+        admissions.allocateAllMissing().takeIf { it > 0 }?.let { log.info("Checked {} demo learners for a bed", it) }
     }
 
     log.info("")
@@ -405,6 +411,7 @@ fun Application.bwerasModule(config: AppConfig) {
         if (config.isDemo) demoMessages()
         publicApi(admissions, config)
         accountApi(auth)
+        previewRoutes(auth)
         websiteAdminApi(auth, website)
 
         get("/health") { call.respond(mapOf("status" to "ok")) }

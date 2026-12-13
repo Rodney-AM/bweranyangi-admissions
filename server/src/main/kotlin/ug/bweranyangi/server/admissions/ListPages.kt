@@ -19,6 +19,8 @@ import ug.bweranyangi.shared.model.Application
 import ug.bweranyangi.shared.model.ListColumn
 import ug.bweranyangi.shared.model.ListFormat
 import ug.bweranyangi.shared.model.ListGrouping
+import ug.bweranyangi.shared.model.DormHouse
+import ug.bweranyangi.shared.model.DormRoom
 import ug.bweranyangi.shared.model.ListLayout
 import ug.bweranyangi.shared.model.ListOptions
 import ug.bweranyangi.shared.model.ListSort
@@ -86,11 +88,14 @@ object ListBuilder {
     val logo: ByteArray? by lazy { ListBuilder::class.java.getResourceAsStream("/static/brand/badge.png")?.use { it.readBytes() } }
 
     fun build(all: List<Application>, settings: AdmissionSettings, o: ListOptions, user: UserProfile): ListDoc {
+        // A house or room that no longer exists counts as no bed
+        fun bed(a: Application): Pair<DormHouse, DormRoom>? = settings.house(a.house)?.let { h -> h.room(a.room)?.let { h to it } }
         val learners = all
             .filter { o.classLabel == null || it.entryClass.label == o.classLabel }
             .filter { o.streams.isEmpty() || it.stream in o.streams }
             .filter { o.houses.isEmpty() || it.house in o.houses }
             .filter { !o.confirmedOnly || it.placeConfirmed }
+            .filter { !o.withoutBedOnly || bed(it) == null }
             .sortedWith(sorter(o.sort))
 
         val groups: List<Pair<String, List<Application>>> = when (o.grouping) {
@@ -103,19 +108,32 @@ object ListBuilder {
                         .thenBy { it.key.second ?: "" },
                 )
                 .map { (k, v) -> (if (k.second == null) "${k.first.label} - no stream yet" else "${k.first.label} ${k.second}") to v }
-            ListGrouping.House -> learners.groupBy { it.house }.entries
+            ListGrouping.House -> learners.groupBy { bed(it)?.first?.name }.entries
                 .sortedWith(
                     compareBy<Map.Entry<String?, List<Application>>> { e -> e.key?.let { settings.houses.indexOf(it).takeIf { i -> i >= 0 } } ?: 999 }
                         .thenBy { it.key ?: "~" },
                 )
-                .map { (k, v) -> (k ?: "No house yet") to v.sortedWith(compareBy<Application> { it.entryClass.ordinal }.then(sorter(o.sort))) }
+                .map { (k, v) ->
+                    val title = k?.let { n -> settings.house(n)?.let { h -> if (h.abbreviation.isBlank()) h.name else "${h.name} (${h.abbreviation})" } } ?: "Without a bed yet"
+                    title to v.sortedWith(compareBy<Application> { a -> bed(a)?.second?.let { r -> bed(a)!!.first.rooms.indexOf(r) } ?: 99 }.thenBy { it.entryClass.ordinal }.then(sorter(o.sort)))
+                }
+            ListGrouping.Room -> learners.groupBy { bed(it)?.let { (h, r) -> h.name to r.label } }.entries
+                .sortedWith(
+                    compareBy<Map.Entry<Pair<String, String>?, List<Application>>> { e -> e.key?.let { settings.houses.indexOf(it.first) } ?: 999 }
+                        .thenBy { e -> e.key?.let { k -> settings.house(k.first)?.rooms?.indexOfFirst { it.label == k.second } } ?: 999 },
+                )
+                .map { (k, v) ->
+                    val title = k?.let { (h, r) -> "$h - Room $r" } ?: "Without a bed yet"
+                    title to v.sortedWith(compareBy<Application> { it.entryClass.ordinal }.then(sorter(o.sort)))
+                }
         }
 
         val heading = o.title.ifBlank {
             when (o.grouping) {
-                ListGrouping.None -> "Admission list"
+                ListGrouping.None -> if (o.withoutBedOnly) "Learners without a bed" else "Admission list"
                 ListGrouping.Stream -> "Stream lists"
-                ListGrouping.House -> "House allocation"
+                ListGrouping.House -> if (o.withoutBedOnly) "Learners without a bed" else "House allocation"
+                ListGrouping.Room -> "Room allocation"
             }
         }
         val scope = buildList {
@@ -123,6 +141,7 @@ object ListBuilder {
             if (o.streams.isNotEmpty()) add("stream${if (o.streams.size > 1) "s" else ""} ${o.streams.joinToString(", ")}")
             if (o.houses.isNotEmpty()) add(o.houses.joinToString(", "))
             if (o.confirmedOnly) add("places confirmed only")
+            if (o.withoutBedOnly) add("without a bed")
             add("${Admissions.INTAKE_YEAR} intake")
         }.joinToString(" • ")
 
@@ -159,6 +178,7 @@ object ListBuilder {
         ListColumn.Religion -> a.learner.religion
         ListColumn.Class -> a.classAndStream
         ListColumn.House -> a.house.orEmpty()
+        ListColumn.Room -> a.room.orEmpty()
         ListColumn.Results -> when {
             a.walkIn != null -> a.walkIn!!.aggregate?.let { agg -> "Agg $agg" + (a.walkIn!!.division?.let { " (Div $it)" } ?: "") } ?: "Walk-in"
             a.ple != null -> "Agg ${a.ple!!.aggregate} (Div ${a.ple!!.division})"

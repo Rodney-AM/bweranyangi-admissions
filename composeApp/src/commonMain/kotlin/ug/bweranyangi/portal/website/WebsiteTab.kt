@@ -37,6 +37,7 @@ import ug.bweranyangi.portal.staff.EmptyNote
 import ug.bweranyangi.portal.staff.ErrorNotice
 import ug.bweranyangi.portal.staff.FilePickRow
 import ug.bweranyangi.portal.staff.StaffCtx
+import ug.bweranyangi.portal.staff.Runner
 import ug.bweranyangi.portal.staff.LinkText
 import ug.bweranyangi.portal.staff.Loading
 import ug.bweranyangi.portal.staff.MetaLine
@@ -338,7 +339,7 @@ private fun GallerySection(ctx: StaffCtx, o: WebsiteOverview) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Pill(p.album, Brand.Navy50, Brand.Navy900)
                     Text(p.caption.ifBlank { "(no caption)" }, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    LinkText("View", Brand.Navy900) { ctx.platform.openInNewTab(p.image) }
+                    LinkText("View", Brand.Navy900) { preview(ctx, r, p.image, p.image.substringAfterLast('/'), p.caption.ifBlank { p.album }, "Photo") }
                     LinkText("Delete") { r.run { ctx.api.website.delete(p.id); ctx.bump() } }
                 }
                 ErrorNotice(r.error)
@@ -388,7 +389,7 @@ private fun DownloadsSection(ctx: StaffCtx, o: WebsiteOverview) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Pill(d.category, Brand.Navy50, Brand.Navy900)
                     Text(d.title, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                    LinkText("Open", Brand.Navy900) { ctx.platform.openInNewTab(d.url) }
+                    LinkText("Open", Brand.Navy900) { preview(ctx, r, d.url, d.url.substringAfterLast('/').substringBefore('?'), d.title, d.category) }
                     LinkText("Delete") { r.run { ctx.api.website.delete(d.id); ctx.bump() } }
                 }
                 ErrorNotice(r.error)
@@ -657,4 +658,13 @@ private fun Thumb(ctx: StaffCtx, path: String, width: Int?, height: Int, number:
             }
         }
     }
+}
+
+/** Office app: the photo or document inside the app's own preview; the website opens it in a new tab */
+private fun preview(ctx: StaffCtx, r: Runner, url: String, fileName: String, title: String, eyebrow: String) {
+    if (!ctx.platform.isDesktopApp) {
+        ctx.platform.openInNewTab(url)
+        return
+    }
+    r.run { ug.bweranyangi.portal.DocumentViewer.open(ctx.platform, ctx.platform.apiBaseUrl, ctx.api.token, url, fileName, title, eyebrow)?.let { r.error = it } }
 }

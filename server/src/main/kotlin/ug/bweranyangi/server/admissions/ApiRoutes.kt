@@ -11,6 +11,7 @@ import io.ktor.server.response.respondFile
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 import ug.bweranyangi.server.AppConfig
 import ug.bweranyangi.server.auth.AuthService
@@ -21,6 +22,8 @@ import ug.bweranyangi.server.auth.bearerToken
 import ug.bweranyangi.server.auth.currentUser
 import ug.bweranyangi.shared.api.ApplicantGroup
 import ug.bweranyangi.shared.model.ApiError
+import ug.bweranyangi.shared.model.DormitoriesRequest
+import ug.bweranyangi.shared.model.DormitoriesView
 import ug.bweranyangi.shared.model.DecisionRequest
 import ug.bweranyangi.shared.model.AdmissionSettings
 import ug.bweranyangi.shared.model.AdmissionSettingsView
@@ -95,7 +98,7 @@ fun Route.admissionsApi(service: AdmissionsService, config: AppConfig, auth: Aut
         post("/{id}/placement") {
             val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
             val body = call.receive<PlacementRequest>()
-            call.answer { service.setPlacement(call.parameters["id"].orEmpty(), body.stream, body.house, user) }
+            call.answer { service.setPlacement(call.parameters["id"].orEmpty(), body.stream, body.house, body.room, user) }
         }
 
         /** Walk-in: a learner entered by the office, admitted straight away by default */
@@ -142,6 +145,24 @@ fun Route.admissionsApi(service: AdmissionsService, config: AppConfig, auth: Aut
     post("/api/v1/lists/token") {
         val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
         call.respond(PrintLink(PrintTokens.issue(user), PrintTokens.VALID_MINUTES))
+    }
+
+    /** Houses, rooms and beds: how full each is, and who is still without a bed */
+    route("/api/v1/dormitories") {
+        get {
+            call.staffUser(config, auth) ?: return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            call.respond(DormitoriesView(service.liveDormitories(), service.dormitoryReport(), service.takenCounted))
+        }
+        put {
+            val user = call.staffUser(config, auth) ?: return@put call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<DormitoriesRequest>()
+            call.answer { service.saveDormitories(body, user); DormitoriesView(service.liveDormitories(), service.dormitoryReport(), service.takenCounted) }
+        }
+        /** Give a bed to every admitted learner still without one (all classes) */
+        post("/allocate") {
+            call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            call.respond(AllocateResult(service.allocateAllMissing()))
+        }
     }
 
     route("/api/v1/admission-settings") {
