@@ -70,6 +70,17 @@ fun PrintPreviewOverlay(platform: PortalPlatform, preview: PrintPreview, compact
         note = platform.saveFile(preview.fileName, preview.pdf)?.let { "Saved: $it" to true }
     }
 
+    // Word, Excel or PowerPoint shown through a PDF: keep or open the file itself
+    fun saveOriginal() {
+        val bytes = preview.original ?: return
+        note = platform.saveFile(preview.originalName ?: preview.fileName, bytes)?.let { "Saved: $it" to true }
+    }
+
+    fun openOriginal() {
+        val bytes = preview.original ?: return
+        note = platform.saveFile(preview.originalName ?: preview.fileName, bytes)?.let { platform.openFile(it); "Saved and opened: $it" to true }
+    }
+
     // Ctrl+P while the preview is open
     val printRequest = remember(preview) { AppSignals.printNow }
     LaunchedEffect(AppSignals.printNow) {
@@ -91,10 +102,11 @@ fun PrintPreviewOverlay(platform: PortalPlatform, preview: PrintPreview, compact
                     Text(preview.eyebrow, color = Brand.Crimson, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     Text(preview.title, color = Brand.Navy900, fontFamily = SerifFont, fontSize = 20.sp)
                     Text(
-                        if (preview.printable) "${preview.pages.size} ${if (preview.pages.size == 1) "page" else "pages"}, A4 ${if (landscape) "landscape" else "portrait"}"
+                        if (preview.printable) "${preview.pages.size} ${if (preview.pages.size == 1) "page" else "pages"}" + (if (preview.original == null) ", A4 ${if (landscape) "landscape" else "portrait"}" else "")
                         else "Photo",
                         color = Brand.Muted, fontSize = 13.sp,
                     )
+                    preview.note?.let { Text(it, color = Brand.Muted, fontSize = 12.sp) }
                 }
                 if (preview.printable) {
                     Button(
@@ -104,8 +116,17 @@ fun PrintPreviewOverlay(platform: PortalPlatform, preview: PrintPreview, compact
                         colors = ButtonDefaults.buttonColors(containerColor = Brand.Fill, contentColor = Color.White),
                     ) { Text(if (busy) "Printing…" else "Print… (Ctrl+P)") }
                 }
-                OutlinedButton(shape = Ws.Btn, border = Ws.BtnBorder, onClick = ::save, enabled = !busy) {
-                    Text(if (preview.fileName.endsWith(".pdf", ignoreCase = true)) "Save PDF" else "Save a copy", color = Brand.Navy900)
+                if (preview.original != null) {
+                    OutlinedButton(shape = Ws.Btn, border = Ws.BtnBorder, onClick = ::saveOriginal, enabled = !busy) {
+                        Text("Save the ${preview.originalLabel ?: "file"}", color = Brand.Navy900)
+                    }
+                    if (!compact) OutlinedButton(shape = Ws.Btn, border = Ws.BtnBorder, onClick = ::openOriginal, enabled = !busy) {
+                        Text("Open in its program", color = Brand.Navy900)
+                    }
+                } else {
+                    OutlinedButton(shape = Ws.Btn, border = Ws.BtnBorder, onClick = ::save, enabled = !busy) {
+                        Text(if (preview.fileName.endsWith(".pdf", ignoreCase = true)) "Save PDF" else "Save a copy", color = Brand.Navy900)
+                    }
                 }
                 OutlinedButton(shape = Ws.Btn, border = Ws.BtnBorder, onClick = { AppSignals.printPreview = null }) { Text("Close (Esc)", color = Brand.Navy900) }
             }
