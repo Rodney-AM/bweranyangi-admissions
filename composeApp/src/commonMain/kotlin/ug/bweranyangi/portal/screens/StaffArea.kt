@@ -1,5 +1,6 @@
 package ug.bweranyangi.portal.screens
 
+import ug.bweranyangi.portal.SerifFont
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
@@ -130,7 +131,7 @@ import ug.bweranyangi.shared.model.ParentMessages
 private enum class View(val label: String) {
     All("All"),
     ToReview("To review"),
-    AwaitingFee("Admitted • awaiting fee"),
+    AwaitingFee("Admitted, awaiting fee"),
     Overdue("Fee overdue"),
     NotTold("Parent not yet told"),
     Confirmed("Places confirmed"),
@@ -331,8 +332,8 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
     PageHeader(
         eyebrow = "Admissions office",
         title = "Admissions",
-        subtitle = "${group.entryClass.label} - ${group.label}" + (if (group.isMainIntake) " • main intake" else " • transfers when vacancies arise") +
-            if (sv?.simulated == true) " • demo mode: messages go to the demo phone and inbox" else "",
+        subtitle = "${group.entryClass.label} - ${group.label}" + (if (group.isMainIntake) ", main intake" else ", transfers when vacancies arise") +
+            if (sv?.simulated == true) ", demo mode: messages go to the demo phone and inbox" else "",
         compact = compact,
     ) {
         if (sv?.simulated == true) sv.demoMessagesUrl?.let { url -> ActionButton("Demo phone & inbox", Icons.Outlined.Email) { platform.openInNewTab(url) } }
@@ -366,7 +367,7 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
             Stat(st?.admitted?.toString() ?: "-", "Admitted" + (st?.places?.takeIf { it > 0 }?.let { " of $it places" } ?: "")) { view = View.All; sub = 0 },
             Stat(
                 st?.awaitingFee?.toString() ?: "-",
-                "Awaiting fee" + (st?.overdue?.takeIf { it > 0 }?.let { " • $it overdue" } ?: ""),
+                "Awaiting fee" + (st?.overdue?.takeIf { it > 0 }?.let { ", $it overdue" } ?: ""),
                 alert = (st?.overdue ?: 0) > 0,
                 selected = view == View.AwaitingFee || view == View.Overdue,
             ) { view = if ((st?.overdue ?: 0) > 0) View.Overdue else View.AwaitingFee; sub = 0 },
@@ -509,7 +510,7 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
                                     .border(1.dp, Ws.Line, RoundedCornerShape(Ws.Radius)),
                             ) {
                                 Text(
-                                    "${shown.size} applicant${if (shown.size == 1) "" else "s"} • $order",
+                                    "${shown.size} applicant${if (shown.size == 1) "" else "s"}, $order",
                                     color = Ws.Soft, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.fillMaxWidth().background(Ws.Page).padding(horizontal = 14.dp, vertical = 10.dp),
                                 )
@@ -524,7 +525,7 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
                     } else {
                         // One column: tap an applicant to open the full record under it
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("${shown.size} applicant${if (shown.size == 1) "" else "s"} • $order", color = Ws.Soft, fontSize = 12.sp)
+                            Text("${shown.size} applicant${if (shown.size == 1) "" else "s"}, $order", color = Ws.Soft, fontSize = 12.sp)
                             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Ws.Radius)).background(Brand.Surface).border(1.dp, Ws.Line, RoundedCornerShape(Ws.Radius))) {
                                 shown.forEach { app ->
                                     val open = app.id == selectedId
@@ -648,7 +649,7 @@ private fun ApplicantListItem(app: Application, selected: Boolean, today: String
             Text(app.learner.fullName, color = Ws.Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 listOfNotNull(app.entryClass.label, app.guardian.district.takeIf { it.isNotBlank() }, app.score?.let { "Agg $it" }, if (app.walkIn != null) "Walk-in" else null, if (app.late) "Late" else null)
-                    .joinToString(" • "),
+                    .joinToString(", "),
                 color = Ws.Soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -683,13 +684,13 @@ private fun ApplicationRow(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(app.learner.fullName, fontWeight = FontWeight.SemiBold, color = Brand.Navy900, fontSize = 16.sp)
-                Text("${app.entryClass.label} • ${app.guardian.district}", color = Brand.Muted, fontSize = 12.sp)
-                Text("${app.guardian.fullName} • ${app.guardian.phone}" + (app.guardian.idText.takeIf { it.isNotEmpty() }?.let { " • $it" } ?: ""), color = Brand.Muted, fontSize = 12.sp)
+                Text("${app.entryClass.label}, ${app.guardian.district}", color = Brand.Muted, fontSize = 12.sp)
+                Text("${app.guardian.fullName}, ${app.guardian.phone}" + (app.guardian.idText.takeIf { it.isNotEmpty() }?.let { ", $it" } ?: ""), color = Brand.Muted, fontSize = 12.sp)
                 val detail = when {
-                    app.ple != null -> "PLE ${app.ple!!.indexNumber} • ${app.ple!!.primarySchool}"
-                    app.uce != null -> "UCE ${app.uce!!.indexNumber} • ${app.uce!!.previousSchool} • ${app.aLevel?.combinationCode ?: ""}"
+                    app.ple != null -> "PLE ${app.ple!!.indexNumber}, ${app.ple!!.primarySchool}"
+                    app.uce != null -> "UCE ${app.uce!!.indexNumber}, ${app.uce!!.previousSchool}, ${app.aLevel?.combinationCode ?: ""}"
                     app.transfer != null -> "From ${app.transfer!!.currentSchool} (${app.transfer!!.currentClass}) - ${app.transfer!!.reason}"
-                    app.walkIn != null -> "WALK-IN • ${app.walkIn!!.previousSchool}" + (app.walkIn!!.aggregate?.let { " • Agg $it" } ?: "") + " • entered by ${app.walkIn!!.enteredBy}"
+                    app.walkIn != null -> "Walk-in, ${app.walkIn!!.previousSchool}" + (app.walkIn!!.aggregate?.let { ", Agg $it" } ?: "") + ", entered by ${app.walkIn!!.enteredBy}"
                     else -> ""
                 }
                 Text(detail, color = Brand.Navy900, fontSize = 13.sp)
@@ -700,7 +701,7 @@ private fun ApplicationRow(
                 }
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                app.score?.let { s -> Pill(if (app.ple != null) "Agg $s • Div ${app.ple!!.division}" else "Agg $s", Brand.Fill, Brand.Gold, mono = true) }
+                app.score?.let { s -> Pill(if (app.ple != null) "Agg $s, Div ${app.ple!!.division}" else "Agg $s", Brand.Fill, Brand.Gold, mono = true) }
                 Pill(
                     app.status.label,
                     when (app.status) {
@@ -774,11 +775,11 @@ private fun FeeSection(app: Application, busy: Boolean, isAdmin: Boolean, today:
     var paidOn by remember(app.id) { mutableStateOf(today) }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("COMMITMENT FEE", color = Brand.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Text("Commitment fee", color = Brand.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         if (fee.received) {
             Text(
-                "Received ${formatUgx(fee.amountPaidUgx ?: fee.amountUgx)} on ${fee.paidOn?.let(ParentMessages::prettyDate) ?: "-"} • receipt ${fee.receiptNumber ?: "-"}" +
-                    (fee.recordedBy?.let { " • recorded by $it" } ?: ""),
+                "Received ${formatUgx(fee.amountPaidUgx ?: fee.amountUgx)} on ${fee.paidOn?.let(ParentMessages::prettyDate) ?: "-"}, receipt ${fee.receiptNumber ?: "-"}" +
+                    (fee.recordedBy?.let { ", recorded by $it" } ?: ""),
                 color = Brand.Ok, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             )
             if (isAdmin) {
@@ -817,7 +818,7 @@ private fun PlacementSection(app: Application, busy: Boolean, settings: Admissio
     var stream by remember(app.id, app.stream) { mutableStateOf(app.stream.orEmpty()) }
     var house by remember(app.id, app.house) { mutableStateOf(app.house.orEmpty()) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("STREAM AND HOUSE", color = Brand.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Text("Stream and house", color = Brand.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         if (!editing) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Pill(if (app.stream != null) app.classAndStream else "No stream", Brand.Navy50, Brand.Navy900)
@@ -864,9 +865,9 @@ private fun ClassPlaces(api: BwerasApi, group: ApplicantGroup, st: ApplicationSt
         Text(
             if (st.places > 0) {
                 val free = (st.places - st.admitted).coerceAtLeast(0)
-                "${st.admitted} of ${st.places} places taken • $free vacanc${if (free == 1) "y" else "ies"} • ${st.waitlisted} on the waiting list • ${st.pendingReview} not yet decided"
+                "${st.admitted} of ${st.places} places taken, $free vacanc${if (free == 1) "y" else "ies"}, ${st.waitlisted} on the waiting list, ${st.pendingReview} not yet decided"
             } else {
-                "Number of places not set (Settings). ${st.admitted} admitted • ${st.waitlisted} on the waiting list • ${st.pendingReview} not yet decided"
+                "Number of places not set (Settings). ${st.admitted} admitted, ${st.waitlisted} on the waiting list, ${st.pendingReview} not yet decided"
             },
             color = Brand.Muted, fontSize = 12.sp,
         )
@@ -930,7 +931,7 @@ private fun StreamSummary(api: BwerasApi, group: ApplicantGroup, apps: List<Appl
     Card(padding = 14) {
         Text("${cls.label} streams", fontWeight = FontWeight.Bold, color = Brand.Navy900, fontSize = 16.sp)
         Text(
-            "${admitted.size} admitted • at most $cap per stream • $needed stream${if (needed == 1) "" else "s"} needed" +
+            "${admitted.size} admitted, at most $cap per stream, $needed stream${if (needed == 1) "" else "s"} needed" +
                 (if (needed > 0) " (about ${(admitted.size + needed - 1) / needed} each when balanced)" else ""),
             color = Brand.Muted, fontSize = 12.sp,
         )
@@ -1052,7 +1053,7 @@ private fun WalkInForm(
         },
         background = Brand.Gold50,
     ) {
-        Text("Walk-in admission", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Brand.Navy900)
+        Text("Walk-in admission", fontFamily = SerifFont, fontSize = 20.sp, color = Brand.Navy900)
         Text(
             "For a learner who did not apply online. When admitted she gets an admission number, a stream, a house and the commitment fee, like everyone else.",
             color = Brand.Navy900, fontSize = 13.sp,
@@ -1287,9 +1288,9 @@ private fun ListsCard(api: BwerasApi, platform: PortalPlatform, link: PrintLink?
         }
 
         Text(
-            "${ordered.size} columns • prints A4 ${layout.orientationLabel}" +
+            "${ordered.size} columns, prints A4 ${layout.orientationLabel}" +
                 (if (layout.fontPt < 10f) " with smaller text (${(layout.fontPt * 10).toInt() / 10.0} pt)" else "") +
-                (if (ordered.isEmpty()) " • tick at least one column" else ""),
+                (if (ordered.isEmpty()) ", tick at least one column" else ""),
             color = Brand.Muted, fontSize = 12.sp,
         )
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1327,7 +1328,7 @@ private fun ListsCard(api: BwerasApi, platform: PortalPlatform, link: PrintLink?
 
 @Composable
 private fun Label(text: String) {
-    Text(text.uppercase(), color = Brand.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp, modifier = Modifier.padding(top = 4.dp))
+    Text(text, color = Brand.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
 }
 
 @Composable
@@ -1354,10 +1355,10 @@ private fun ParentSection(app: Application, busy: Boolean, settings: AdmissionSe
     val told = app.notices.any { it.kind == kind && it.delivered }
     val canSend = settings != null && (settings.smsEnabled || (settings.emailEnabled && !app.guardian.email.isNullOrBlank()))
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("PARENT - ${kind.label.uppercase()} MESSAGE", color = Brand.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Text("Message to the parent (${kind.label})", color = Brand.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         app.notices.filter { it.kind == kind }.forEach { n ->
             Text(
-                noticeText(n).replaceFirstChar { it.uppercase() } + " • ${ParentMessages.prettyDate(n.at)}" + (n.by?.let { " • $it" } ?: ""),
+                noticeText(n).replaceFirstChar { it.uppercase() } + ", ${ParentMessages.prettyDate(n.at)}" + (n.by?.let { ", $it" } ?: ""),
                 color = if (n.delivered) Brand.Ok else Brand.Err, fontSize = 13.sp,
             )
         }
@@ -1443,7 +1444,7 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
     val scope = rememberCoroutineScope()
 
     Card {
-        Text("Commitment fee settings", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Brand.Navy900)
+        Text("Commitment fee settings", fontFamily = SerifFont, fontSize = 20.sp, color = Brand.Navy900)
         Text(
             "There is no application fee. When a learner is admitted, the parent is asked to pay this commitment fee at the bank. " +
                 "It is counted toward the first term's fees. Changes apply to learners admitted from now on.",
@@ -1548,7 +1549,7 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
 
 @Composable
 private fun GroupHeading(text: String) {
-    Text(text.uppercase(), color = Brand.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+    Text(text, color = Brand.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
 }
 
 /** One category button: class, name, and how many applications (waiting for review) */
@@ -1566,7 +1567,7 @@ private fun GroupButton(g: ApplicantGroup, selected: Boolean, stats: Application
             Text(
                 g.entryClass.label,
                 color = if (selected) Brand.Gold else Brand.Navy900,
-                fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold,
+                fontFamily = SerifFont,
                 fontSize = if (large) 26.sp else 18.sp,
                 modifier = Modifier.weight(1f),
             )
@@ -1577,7 +1578,7 @@ private fun GroupButton(g: ApplicantGroup, selected: Boolean, stats: Application
             )
         }
         if (large || !compact) {
-            Text(if (large) "${g.label} • ${g.note}" else g.label, color = if (selected) Brand.Navy100 else Brand.Muted, fontSize = 12.sp)
+            Text(if (large) "${g.label}, ${g.note}" else g.label, color = if (selected) Brand.Navy100 else Brand.Muted, fontSize = 12.sp)
         }
         val waiting = stats?.pendingReview ?: 0
         if (waiting > 0) {
@@ -1645,8 +1646,8 @@ private fun DecisionConfirmDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "${app.entryClass.label} • Ref ${app.id}" + (app.ple?.aggregate?.let { " • Aggregate $it" } ?: "") +
-                        " • Parent: ${app.guardian.fullName}",
+                    "${app.entryClass.label}, Ref ${app.id}" + (app.ple?.aggregate?.let { ", Aggregate $it" } ?: "") +
+                        ", Parent: ${app.guardian.fullName}",
                     color = Brand.Muted, fontSize = 13.sp,
                 )
                 when (status) {

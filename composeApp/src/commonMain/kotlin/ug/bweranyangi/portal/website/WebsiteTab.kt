@@ -426,7 +426,7 @@ private fun MessageRow(ctx: StaffCtx, m: ContactMessage) {
             if (m.handled) Pill("Answered", Brand.OkBg, Brand.Ok) else Pill("New", Brand.Crimson50, Brand.Crimson)
             MetaLine(prettyDate(m.createdAt))
         }
-        MetaLine(listOf(m.phone, m.email).filter { it.isNotBlank() }.joinToString(" • "))
+        MetaLine(listOf(m.phone, m.email).filter { it.isNotBlank() }.joinToString(", "))
         if (m.subject.isNotBlank()) Text(m.subject, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
         Text(m.message, fontSize = 14.sp, lineHeight = 21.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {

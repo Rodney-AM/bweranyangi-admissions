@@ -1,5 +1,16 @@
 # Changelog - Website & Online Admissions edition
 
+## 2026-12-13 - A modern look (the same as the full platform)
+- The office app and the online portal share the full platform's new look: the plum-to-wine gradient with gold on
+  a warm cream page, DM Serif Display for titles and figures and Figtree for text (built in, so every computer and
+  browser shows them alike). Dark look updated to match.
+- New staff frame: a side menu on the gradient, a slim top bar with where you are, the light/dark switch and the
+  signed-in person (password, settings, sign out).
+- "Find a screen": Ctrl+K (or the search box in the menu) and type part of a name.
+- New staff sign-in page: the school on the gradient beside the form (one column on phones).
+- Calmer pages: labels in normal capitals, commas instead of dots between details, softer cards, gradient main
+  buttons, serif figures. The application form and tracking pages get the same look.
+
 ## 2026-11-28 - Free always-online hosting on Render (with Neon)
 - render.yaml: one-click Render set-up (Docker, free plan, Frankfurt, health check, 512 MB memory settings, a generated
   signing key). Only the Neon connection string has to be pasted; email and SMS settings are optional.

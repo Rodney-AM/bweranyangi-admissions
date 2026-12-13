@@ -43,6 +43,8 @@ kotlin {
             implementation(compose.foundation)
             implementation(compose.material3)
             implementation(compose.ui)
+            // The school fonts (composeResources/font), the same as the phone app
+            implementation(compose.components.resources)
             // Standard Material icons for the staff portal menu and buttons (only the icons used are bundled)
             implementation("org.jetbrains.compose.material:material-icons-core:1.7.3")
             implementation(libs.kotlinx.coroutines.core)
@@ -60,6 +62,11 @@ kotlin {
 
 // Office (desktop) app version: raise it for every installer you publish (deploy\publish-desktop-app.bat)
 val desktopAppVersion = "1.1.0"
+
+compose.resources {
+    packageOfResClass = "ug.bweranyangi.portal.res"
+    publicResClass = false
+}
 
 compose.desktop {
     application {

@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import ug.bweranyangi.shared.model.DesktopAppRelease
@@ -186,6 +187,11 @@ fun PortalApp(platform: PortalPlatform) {
         if (e.isAltPressed && e.key == Key.DirectionLeft) {
             if (history.isEmpty()) return false
             back(); return true
+        }
+        // Ctrl+K (Cmd+K on a Mac): "Find a screen" in the staff portal, in the office app and the browser alike
+        if ((e.isCtrlPressed || e.isMetaPressed) && e.key == Key.K && route.isStaff) {
+            AppSignals.openFinder++
+            return true
         }
         if (!platform.isDesktopApp) return false
         // While the print preview is open: Esc closes it, Ctrl+P prints; other shortcuts wait
@@ -358,7 +364,7 @@ private fun TopBar(
     staffNav: Boolean,
     desktop: Boolean,
 ) {
-    val websiteLabel = if (desktop) "Open website ↗" else "« Website"
+    val websiteLabel = if (desktop) "Open website" else "Website"
     Column(Modifier.fillMaxWidth().background(Brand.gradient)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = if (compact) 14.dp else 28.dp, vertical = 12.dp),
@@ -368,8 +374,8 @@ private fun TopBar(
                 SchoolBadge(badge, if (compact) 42 else 52)
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text(School.SHORT_NAME, color = Color.White, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = if (compact) 17.sp else 21.sp)
-                    Text("${School.MOTTO.uppercase()} • EST. ${School.FOUNDED}", color = Brand.Gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp)
+                    Text(School.SHORT_NAME, color = Color.White, fontFamily = SerifFont, fontSize = if (compact) 17.sp else 21.sp)
+                    Text("${School.MOTTO}, founded ${School.FOUNDED}", color = Brand.Gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             if (!compact) {
@@ -377,7 +383,7 @@ private fun TopBar(
                 NavItem("Apply", current is Route.Picker || current is Route.Apply) { onNavigate(Route.Picker) }
                 NavItem("Track application", current is Route.Track) { onNavigate(Route.Track()) }
                 TextButton(onClick = onWebsite) { Text(websiteLabel, color = Brand.OnDark) }
-                if (desktop) NavItem("⚙ Settings", current == Route.AppSettings) { onNavigate(Route.AppSettings) }
+                if (desktop) NavItem("Settings", current == Route.AppSettings) { onNavigate(Route.AppSettings) }
             }
             if (staffNav) {
                 Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

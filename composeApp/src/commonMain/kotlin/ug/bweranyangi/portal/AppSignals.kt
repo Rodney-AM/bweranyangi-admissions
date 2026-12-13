@@ -37,6 +37,9 @@ object AppSignals {
     /** Office app: the print preview shown over the app (null = closed) */
     var printPreview by mutableStateOf<PrintPreview?>(null)
 
+    /** Ctrl+K: open "Find a screen" in the staff portal */
+    var openFinder by mutableIntStateOf(0)
+
     /** True while the wide staff workspace (with its own side menu) is on screen: the website top bar is hidden */
     var staffShell by mutableStateOf(false)
 

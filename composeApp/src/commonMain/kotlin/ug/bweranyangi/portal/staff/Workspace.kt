@@ -1,5 +1,6 @@
 package ug.bweranyangi.portal.staff
 
+import ug.bweranyangi.portal.SerifFont
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,13 +53,13 @@ val LocalWorkspaceHeight = compositionLocalOf { 800.dp }
 
 /** Soft border and page tones used across the workspace */
 object Ws {
-    val Line get() = Color(if (ThemeState.dark) 0xFF2F2C45 else 0xFFE6E4EF)
-    val Page get() = Color(if (ThemeState.dark) 0xFF13111E else 0xFFF6F5F9)
+    val Line get() = Color(if (ThemeState.dark) 0xFF392545 else 0xFFEDE4D9)
+    val Page get() = Color(if (ThemeState.dark) 0xFF140B1B else 0xFFFBF8F2)
     val Ink get() = Brand.Navy900
-    val Soft get() = Color(if (ThemeState.dark) 0xFFA4A0BE else 0xFF6B6880)
-    val Radius = 14.dp
+    val Soft get() = Color(if (ThemeState.dark) 0xFFC2B1C5 else 0xFF6B5A70)
+    val Radius = 18.dp
     /** Every button in the staff workspace has these rounded corners */
-    val Btn = RoundedCornerShape(10.dp)
+    val Btn = RoundedCornerShape(12.dp)
     val BtnBorder get() = androidx.compose.foundation.BorderStroke(1.dp, Line)
 }
 
@@ -88,8 +89,8 @@ fun PageHeader(
 
 @Composable
 private fun HeaderText(eyebrow: String, title: String, subtitle: String?, size: Int) {
-    Text(eyebrow.uppercase(), color = Brand.Crimson, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
-    Text(title, color = Ws.Ink, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = size.sp, lineHeight = (size * 1.2).sp)
+    Text(eyebrow, color = Brand.Crimson, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    Text(title, color = Ws.Ink, fontFamily = SerifFont, fontSize = size.sp, lineHeight = (size * 1.2).sp)
     subtitle?.let { Text(it, color = Ws.Soft, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp)) }
 }
 
@@ -111,8 +112,8 @@ fun SectionCard(
         if (title != null || action != null) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1f)) {
-                    title?.let { Text(it, color = Ws.Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
-                    subtitle?.let { Text(it, color = Ws.Soft, fontSize = 12.sp) }
+                    title?.let { Text(it, color = Ws.Ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp) }
+                    subtitle?.let { Text(it, color = Ws.Soft, fontSize = 13.sp) }
                 }
                 action?.let { Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = it) }
             }
@@ -152,7 +153,7 @@ fun StatStrip(stats: List<Stat>, compact: Boolean) = BoxWithConstraints(Modifier
                         Text(
                             s.value,
                             color = if (s.alert) Brand.Crimson else Ws.Ink,
-                            fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = if (small) 18.sp else 22.sp,
+                            fontFamily = SerifFont, fontSize = if (small) 18.sp else 22.sp,
                         )
                         Text(s.label, color = Ws.Soft, fontSize = if (small) 11.sp else 12.sp, lineHeight = if (small) 13.sp else 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
@@ -205,7 +206,7 @@ fun Badge(text: String, background: Color, foreground: Color, mono: Boolean = fa
         color = foreground,
         fontSize = 11.sp,
         fontWeight = FontWeight.Bold,
-        fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
+        fontFamily = if (mono) FontFamily.Monospace else null,
         maxLines = 1,
         modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(background).padding(horizontal = 8.dp, vertical = 3.dp),
     )
@@ -222,7 +223,9 @@ fun ActionButton(text: String, icon: ImageVector? = null, style: ActionStyle = A
         ActionStyle.Quiet -> Triple(Brand.Surface, Ws.Ink, Ws.Line)
     }
     Row(
-        Modifier.clip(RoundedCornerShape(10.dp)).background(if (enabled) bg else bg.copy(alpha = .45f)).border(1.dp, line, RoundedCornerShape(10.dp))
+        Modifier.clip(Ws.Btn)
+            .then(if (style == ActionStyle.Primary && enabled) Modifier.background(Brand.gradient) else Modifier.background(if (enabled) bg else bg.copy(alpha = .45f)))
+            .border(1.dp, if (style == ActionStyle.Primary) Color.Transparent else line, Ws.Btn)
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,

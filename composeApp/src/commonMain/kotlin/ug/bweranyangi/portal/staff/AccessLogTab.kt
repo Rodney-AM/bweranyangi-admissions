@@ -202,8 +202,8 @@ private fun PageRow(e: AccessEvent) {
         Text(eat(e.at).second, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Brand.Navy900)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(e.fullName ?: e.username, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Brand.Navy900)
-            MetaLine(listOfNotNull(e.username.takeIf { e.fullName != null }, e.role?.label).joinToString(" • "))
-            MetaLine(listOfNotNull(e.device, e.ip).joinToString(" • "))
+            MetaLine(listOfNotNull(e.username.takeIf { e.fullName != null }, e.role?.label).joinToString(", "))
+            MetaLine(listOfNotNull(e.device, e.ip).joinToString(", "))
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             when {
@@ -218,7 +218,7 @@ private fun PageRow(e: AccessEvent) {
 @Composable
 private fun FilterRow(label: String, chips: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Brand.Muted, letterSpacing = 1.sp)
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Brand.Muted)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { chips() }
     }
 }
@@ -233,8 +233,8 @@ private fun LogRow(e: SignInEvent) {
         Text(eat(e.at).second, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Brand.Navy900, modifier = Modifier.padding(end = 2.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(e.fullName ?: e.username, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Brand.Navy900)
-            MetaLine(listOfNotNull(e.username.takeIf { e.fullName != null }, e.role?.label).joinToString(" • "))
-            MetaLine(listOfNotNull(e.device, e.ip).joinToString(" • "))
+            MetaLine(listOfNotNull(e.username.takeIf { e.fullName != null }, e.role?.label).joinToString(", "))
+            MetaLine(listOfNotNull(e.device, e.ip).joinToString(", "))
         }
         if (e.success) Pill("Signed in", Brand.OkBg, Brand.Ok) else Pill(e.reason ?: "Failed", Brand.ErrBg, Brand.Err)
     }
