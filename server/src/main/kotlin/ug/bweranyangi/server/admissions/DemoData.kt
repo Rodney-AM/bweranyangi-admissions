@@ -75,7 +75,7 @@ object DemoData {
             )
             else -> a
         }
-    }
+    } + DemoApplicants.all
 
     private val base: List<Application> = listOf(
         s1(1, "ATUHAIRE Precious", "2013-03-14", "Bushenyi Junior School", "010101", listOf("D1", "D1", "D1", "D2"), ApplicationStatus.Submitted, "Mr. TUMUSIIME Alex", "Bushenyi", "+256772300111"),

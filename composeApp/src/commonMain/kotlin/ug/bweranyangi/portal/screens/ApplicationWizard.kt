@@ -1,5 +1,6 @@
 package ug.bweranyangi.portal.screens
 
+import ug.bweranyangi.portal.SerifFont
 import ug.bweranyangi.portal.friendlyError
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -153,7 +154,7 @@ fun ApplicationWizard(
             if (compact) 24 else 30,
             Color.White,
         )
-        Text("No application fee • commitment fee only after admission", color = Brand.OnDark, fontSize = 13.sp)
+        Text("No application fee, commitment fee only after admission", color = Brand.OnDark, fontSize = 13.sp)
         // Step indicator
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             steps.forEachIndexed { i, title ->
@@ -193,7 +194,7 @@ fun ApplicationWizard(
                 )
                 FormField("Learner Identification Number (LIN)", v(Keys.LIN), { x -> set(Keys.LIN, x) }, errors[Keys.LIN], hint = "14 letters and numbers, e.g. U12FO221A12845 (from the school's EMIS records)")
                 SelectField("Religion / denomination", School.religions.map { r -> r to r }, v(Keys.RELIGION), { x -> set(Keys.RELIGION, x) }, Modifier.fillMaxWidth(), errors[Keys.RELIGION])
-                Text("Gender: Female (girls' school) • All learners are boarders (full boarding school)", color = Brand.Muted, fontSize = 13.sp)
+                Text("Gender: Female (girls' school), All learners are boarders (full boarding school)", color = Brand.Muted, fontSize = 13.sp)
             }
 
             1 -> {
@@ -289,7 +290,7 @@ fun ApplicationWizard(
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Brand.Navy900)
+    Text(text, fontFamily = SerifFont, fontSize = 20.sp, color = Brand.Navy900)
 }
 
 @Composable
@@ -304,6 +305,7 @@ private fun PleStep(compact: Boolean, v: (String) -> String, set: (String, Strin
     FormField("Year of PLE", v(Keys.PLE_YEAR), { set(Keys.PLE_YEAR, it) }, errors[Keys.PLE_YEAR], keyboardType = KeyboardType.Number)
 
     Text("Grades in the four PLE subjects", fontWeight = FontWeight.SemiBold, color = Brand.Navy900)
+    Text("Every subject must be ${Ple.ONLINE_WEAKEST_GRADE} or better to apply online.", color = Brand.Muted, fontSize = 13.sp)
     Ple.subjects.indices.chunked(2).forEach { pair ->
         FieldPair(
             compact,
@@ -318,7 +320,7 @@ private fun PleStep(compact: Boolean, v: (String) -> String, set: (String, Strin
         Pill("Division ${Ple.division(aggregate)}", Brand.Navy50, Brand.Navy900)
         Text("calculated automatically", color = Brand.Muted, fontSize = 12.sp)
     }
-    errors[Keys.PLE_GRADES]?.let { Text(it, color = Brand.Err, fontSize = 13.sp) }
+    (Ple.onlineLimitMessage(grades) ?: errors[Keys.PLE_GRADES])?.let { Text(it, color = Brand.Err, fontSize = 13.sp) }
 }
 
 @Composable
@@ -393,11 +395,11 @@ private fun Summary(cls: EntryClass, values: Map<String, String>) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Brand.Navy50).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        SummaryLine("Learner", "${app.learner.fullName} • born ${app.learner.dateOfBirth}")
+        SummaryLine("Learner", "${app.learner.fullName}, born ${app.learner.dateOfBirth}")
         SummaryLine("LIN", app.learner.lin)
-        SummaryLine("Parent", "${app.guardian.fullName} • ${app.guardian.phone}" + (app.guardian.idText.takeIf { it.isNotEmpty() }?.let { " • $it" } ?: ""))
-        app.ple?.let { SummaryLine("PLE", "${it.indexNumber} • Aggregate ${it.aggregate}, Division ${it.division}") }
-        app.uce?.let { SummaryLine("UCE", "${it.indexNumber} • Aggregate ${it.aggregate}, Division ${it.division}") }
+        SummaryLine("Parent", "${app.guardian.fullName}, ${app.guardian.phone}" + (app.guardian.idText.takeIf { it.isNotEmpty() }?.let { ", $it" } ?: ""))
+        app.ple?.let { SummaryLine("PLE", "${it.indexNumber}, Aggregate ${it.aggregate}, Division ${it.division}") }
+        app.uce?.let { SummaryLine("UCE", "${it.indexNumber}, Aggregate ${it.aggregate}, Division ${it.division}") }
         app.aLevel?.let { SummaryLine("Combination", "${it.combinationCode} - ${it.principals.joinToString(", ")} + ${it.subsidiary.label}") }
         app.transfer?.let { SummaryLine("Transfer", "From ${it.currentSchool} (${it.currentClass}) to ${cls.label}") }
     }

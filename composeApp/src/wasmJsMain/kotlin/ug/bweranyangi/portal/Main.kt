@@ -34,6 +34,15 @@ private fun jsOpenTab(url: String) {
     js("window.open(url, '_blank', 'noopener');")
 }
 
+/** Ctrl+K / Cmd+K anywhere on the page (the page itself may hold the keyboard rather than the app) */
+private fun jsOnFindKey(callback: () -> Unit) {
+    js("""
+        document.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); callback(); }
+        }, true);
+    """)
+}
+
 private fun jsStorageGet(key: String): String? = js("(() => { try { return window.localStorage.getItem(key); } catch (e) { return null; } })()")
 
 private fun jsStorageSet(key: String, value: String?) {
@@ -103,6 +112,8 @@ class WebPlatform : PortalPlatform {
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
+    // "Find a screen" in the staff portal
+    jsOnFindKey { if (AppSignals.staffShell) AppSignals.openFinder++ }
     ComposeViewport(document.body!!) {
         PortalApp(WebPlatform())
     }

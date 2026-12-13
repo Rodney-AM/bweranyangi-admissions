@@ -1,5 +1,6 @@
 package ug.bweranyangi.portal.screens
 
+import ug.bweranyangi.portal.SerifFont
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -104,7 +105,7 @@ fun AdmissionsOverview(platform: PortalPlatform, sessionToken: String, compact: 
         title = "Overview",
         subtitle = m0?.let { m ->
             (if (m.closingDate.isNotBlank()) "Closing date for S.1 and S.5: ${ParentMessages.prettyDate(m.closingDate)}" else "No closing date set yet") +
-                " • updated ${m.generatedAt.take(16).replace('T', ' ')} • refreshes every minute"
+                ", updated ${m.generatedAt.take(16).replace('T', ' ')}, refreshes every minute"
         } ?: "All classes, this intake",
         compact = compact,
     ) {
@@ -192,7 +193,7 @@ fun AdmissionsOverview(platform: PortalPlatform, sessionToken: String, compact: 
 
 @Composable
 private fun SectionHeading(text: String) {
-    Text(text, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Brand.Navy900)
+    Text(text, fontFamily = SerifFont, fontSize = 18.sp, color = Brand.Navy900)
 }
 
 /** One bar split into coloured parts, with a legend */
@@ -229,7 +230,7 @@ private fun Funnel(steps: List<Pair<String, Int>>) {
             Box(Modifier.weight(1f).height(22.dp).clip(RoundedCornerShape(6.dp)).background(Brand.Navy50)) {
                 if (top > 0 && n > 0) Box(Modifier.fillMaxWidth(n.toFloat() / top).fillMaxHeight().background(Brand.Fill))
             }
-            Text("$n • ${pct(n, top)}", fontSize = 13.sp, color = Brand.Navy900, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(96.dp), textAlign = TextAlign.End)
+            Text("$n (${pct(n, top)})", fontSize = 13.sp, color = Brand.Navy900, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(96.dp), textAlign = TextAlign.End)
         }
     }
 }
@@ -289,7 +290,7 @@ private fun DayChart(m: AdmissionMetrics) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Ws.Page).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(ParentMessages.prettyDate(shownDay.date), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ws.Ink, modifier = Modifier.weight(1f))
         Text("${shownDay.onTime} on time", fontSize = 13.sp, color = Ws.Ink)
-        if (shownDay.late > 0) Text("  •  ${shownDay.late} late", fontSize = 13.sp, color = Brand.Crimson, fontWeight = FontWeight.SemiBold)
+        if (shownDay.late > 0) Text(" ,  ${shownDay.late} late", fontSize = 13.sp, color = Brand.Crimson, fontWeight = FontWeight.SemiBold)
     }
     Row(Modifier.fillMaxWidth().height(170.dp)) {
         // Scale on the left

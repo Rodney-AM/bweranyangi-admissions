@@ -1,5 +1,6 @@
 package ug.bweranyangi.portal.screens
 
+import ug.bweranyangi.portal.SerifFont
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,7 +29,7 @@ import ug.bweranyangi.shared.school.Admissions
 @Composable
 fun ApplyPicker(compact: Boolean, onPick: (EntryClass) -> Unit, onTrack: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Eyebrow("Apply online • ${Admissions.INTAKE_YEAR} intake")
+        Eyebrow("Apply online, ${Admissions.INTAKE_YEAR} intake")
         Heading("Which class is your daughter joining?", if (compact) 26 else 34)
         Text(
             "Choose a class to open the right form. It takes about 10 minutes and there is no application fee. " +
@@ -59,7 +60,7 @@ fun ApplyPicker(compact: Boolean, onPick: (EntryClass) -> Unit, onTrack: () -> U
                     Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Brand.Surface)
                         .border(1.dp, Brand.Navy100, RoundedCornerShape(14.dp)).clickable { onPick(cls) }.padding(16.dp),
                 ) {
-                    Text(cls.label, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 26.sp, color = Brand.Navy900)
+                    Text(cls.label, fontFamily = SerifFont, fontSize = 26.sp, color = Brand.Navy900)
                     Text(
                         if (cls == EntryClass.S4 || cls == EntryClass.S6) "Very limited" else "If a vacancy exists",
                         color = Brand.Muted, fontSize = 12.sp,
@@ -89,7 +90,7 @@ private fun MainChoice(cls: EntryClass, title: String, note: String, modifier: M
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(cls.label, color = Brand.Gold, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 40.sp)
+            Text(cls.label, color = Brand.Gold, fontFamily = SerifFont, fontSize = 40.sp)
             Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
             Text(note, color = Brand.OnDark, fontSize = 13.sp)
         }

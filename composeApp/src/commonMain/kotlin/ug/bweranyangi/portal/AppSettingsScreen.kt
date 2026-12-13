@@ -219,10 +219,10 @@ fun AppSettingsScreen(
     // ---------------------------------------------------------------- about
     Card {
         SettingTitle("About", null)
-        Text("${School.NAME} - staff portal (office app)", color = Brand.Navy900, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Text("${School.NAME} - staff portal (office app)", color = Brand.Navy900, fontFamily = SerifFont, fontSize = 17.sp)
         AboutLine("Version", platform.appVersion ?: "development copy")
         AboutLine("School website", platform.apiBaseUrl)
-        AboutLine("School office", "${School.PHONE} • ${School.EMAIL}")
+        AboutLine("School office", "${School.PHONE}, ${School.EMAIL}")
         AboutLine("Help with the app", DEVELOPER_CONTACT.ifBlank { "Ask the Director of Studies" })
         Text("When you call for help, please give the version number above.", color = Brand.Muted, fontSize = 13.sp)
     }

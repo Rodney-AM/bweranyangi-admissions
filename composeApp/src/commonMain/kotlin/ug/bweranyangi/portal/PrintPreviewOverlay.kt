@@ -88,10 +88,10 @@ fun PrintPreviewOverlay(platform: PortalPlatform, preview: PrintPreview, compact
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(preview.eyebrow, color = Brand.Crimson, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.5.sp)
-                    Text(preview.title, color = Brand.Navy900, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Text(preview.eyebrow, color = Brand.Crimson, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text(preview.title, color = Brand.Navy900, fontFamily = SerifFont, fontSize = 20.sp)
                     Text(
-                        if (preview.printable) "${preview.pages.size} ${if (preview.pages.size == 1) "page" else "pages"} • A4 ${if (landscape) "landscape" else "portrait"}"
+                        if (preview.printable) "${preview.pages.size} ${if (preview.pages.size == 1) "page" else "pages"}, A4 ${if (landscape) "landscape" else "portrait"}"
                         else "Photo",
                         color = Brand.Muted, fontSize = 13.sp,
                     )

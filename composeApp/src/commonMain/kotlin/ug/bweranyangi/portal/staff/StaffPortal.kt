@@ -1,5 +1,7 @@
 package ug.bweranyangi.portal.staff
 
+import ug.bweranyangi.portal.SerifFont
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
@@ -269,48 +271,90 @@ private fun LoginScreen(platform: PortalPlatform, compact: Boolean, notice: Stri
         }
     }
 
+    val form: @Composable () -> Unit = {
+        LoginForm(username, { username = it }, password, { password = it }, notice, runner) { submit() }
+    }
+    if (!compact) {
+        // Wide screens: the school on the gradient, beside the form
+        Row(
+            Modifier.fillMaxWidth().padding(top = 12.dp).height(IntrinsicSize.Min).clip(RoundedCornerShape(28.dp))
+                .background(Brand.Surface).border(1.dp, Ws.Line, RoundedCornerShape(28.dp)),
+        ) {
+            Column(
+                Modifier.weight(1f).fillMaxHeight().background(Brand.gradient).padding(40.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Box(
+                    Modifier.size(92.dp).clip(RoundedCornerShape(50)).border(2.5.dp, Brand.Gold, RoundedCornerShape(50)).padding(5.dp)
+                        .clip(RoundedCornerShape(50)).background(Color.White),
+                    contentAlignment = Alignment.Center,
+                ) { SchoolBadge(LocalAppNav.current?.badge, 62) }
+                Spacer(Modifier.height(6.dp))
+                Text(School.NAME, color = Color.White, fontFamily = SerifFont, fontSize = 32.sp, lineHeight = 37.sp)
+                Text(School.MOTTO, color = Brand.Gold, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f).heightIn(min = 24.dp))
+                Text("Online admissions and the school website, in one place.", color = Brand.OnDark.copy(alpha = .85f), fontSize = 15.sp, lineHeight = 22.sp)
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 40.dp, vertical = 44.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("${School.NICKNAME} staff only", color = Brand.Crimson, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Welcome back", color = Ws.Ink, fontFamily = SerifFont, fontSize = 36.sp, lineHeight = 42.sp)
+                Spacer(Modifier.height(14.dp))
+                form()
+            }
+        }
+        return
+    }
+    // Phones: one column
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Eyebrow("${School.NICKNAME} staff only")
-            Heading("Staff sign in", size = if (compact) 26 else 32)
-            Text(
-                "Admissions dashboard and website management.",
-                color = Brand.Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp),
-            )
+            Heading("Staff sign in", size = 26)
+            Text("Admissions dashboard and website management.", color = Brand.Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
         }
-        Card(Modifier.widthIn(max = 460.dp).fillMaxWidth(), padding = 24) {
-            ErrorNotice(notice)
-            OutlinedTextField(
-                value = username,
-                onValueChange = { username = it },
-                label = { Text("Username") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                keyboardActions = KeyboardActions(onDone = { submit() }),
-                value = password,
-                onValueChange = { password = it },
-                label = { Text("Password") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                // Enter signs in (also on the office computer's keyboard)
-                modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
-                    if (e.type == KeyEventType.KeyDown && (e.key == Key.Enter || e.key == Key.NumPadEnter)) {
-                        submit(); true
-                    } else false
-                },
-            )
-            ErrorNotice(runner.error)
-            PrimaryButton("Sign in", busy = runner.busy, modifier = Modifier.fillMaxWidth()) { submit() }
-            Text(
-                "Forgot your password? Ask the Director of Studies to reset it. " +
-                    "You are signed out after $STAFF_IDLE_MINUTES minutes without activity.",
-                color = Brand.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
-            )
-        }
+        Card(Modifier.widthIn(max = 460.dp).fillMaxWidth(), padding = 24) { form() }
+    }
+}
+
+/** The boxes, the button, and the help under them */
+@Composable
+private fun LoginForm(
+    username: String, onUsername: (String) -> Unit, password: String, onPassword: (String) -> Unit,
+    notice: String?, runner: Runner, submit: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ErrorNotice(notice)
+        OutlinedTextField(
+            value = username,
+            onValueChange = onUsername,
+            label = { Text("Username") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            keyboardActions = KeyboardActions(onDone = { submit() }),
+            value = password,
+            onValueChange = onPassword,
+            label = { Text("Password") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            // Enter signs in (also on the office computer's keyboard)
+            modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
+                if (e.type == KeyEventType.KeyDown && (e.key == Key.Enter || e.key == Key.NumPadEnter)) {
+                    submit(); true
+                } else false
+            },
+        )
+        ErrorNotice(runner.error)
+        PrimaryButton("Sign in", busy = runner.busy, modifier = Modifier.fillMaxWidth()) { submit() }
+        Text(
+            "Forgot your password? Ask the Director of Studies to reset it. " +
+                "You are signed out after $STAFF_IDLE_MINUTES minutes without activity.",
+            color = Brand.Muted, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp),
+        )
     }
 }
 
@@ -381,6 +425,10 @@ private fun StaffShell(platform: PortalPlatform, compact: Boolean, session: Sess
     var tab by remember { mutableStateOf(startTab.takeIf { it in tabs } ?: tabs.first()) }
     var refresh by remember { mutableIntStateOf(0) }
     var showPassword by remember { mutableStateOf(false) }
+    // "Find a screen" (Ctrl+K, or the search box in the menu)
+    var finder by remember { mutableStateOf(false) }
+    val finderAsked = remember { AppSignals.openFinder }
+    LaunchedEffect(AppSignals.openFinder) { if (AppSignals.openFinder != finderAsked) finder = true }
 
     val ctx = StaffCtx(
         api = session.api,
@@ -425,6 +473,23 @@ private fun StaffShell(platform: PortalPlatform, compact: Boolean, session: Sess
         }
     }
 
+    if (finder) {
+        val nav = LocalAppNav.current
+        FinderDialog(
+            buildList {
+                tabs.forEach { t -> add(FinderItem(t.label, "Staff portal", tabIcon(t), findWords[t].orEmpty()) { tab = t }) }
+                add(FinderItem("Change password", "Your account", Icons.Outlined.Lock, "password") { showPassword = true })
+                nav?.let { n -> add(FinderItem(if (ThemeState.dark) "Light look" else "Dark look", "Appearance", Icons.Outlined.Settings, "theme dark light colour") { n.onToggleTheme() }) }
+                if (nav != null) {
+                    add(FinderItem("Apply for a learner", "For parents", Icons.Outlined.Add, "application form") { nav.onApply() })
+                    add(FinderItem("Track an application", "For parents", Icons.Outlined.Search, "status") { nav.onTrack() })
+                }
+                nav?.onSettings?.let { add(FinderItem("Settings", "Office app", Icons.Outlined.Settings, "server notifications") { it() }) }
+                add(FinderItem("Sign out", "Your account", Icons.AutoMirrored.Outlined.ExitToApp, "log out leave") { onSignOut() })
+            },
+        ) { finder = false }
+    }
+
     BoxWithConstraints(Modifier.fillMaxSize().background(Ws.Page)) {
         // Fixed side menu on laptops and desktops; a compact bar and tabs on phones and narrow windows
         val wide = maxWidth >= 980.dp
@@ -437,14 +502,17 @@ private fun StaffShell(platform: PortalPlatform, compact: Boolean, session: Sess
         CompositionLocalProvider(LocalWorkspaceHeight provides maxHeight) {
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
-                    Sidebar(me, tabs, tab, onSelect = { tab = it }, onPassword = { showPassword = !showPassword }, onSignOut = onSignOut)
-                    Box(Modifier.weight(1f).fillMaxHeight().verticalScroll(pageScroll), contentAlignment = Alignment.TopCenter) {
-                        Column(
-                            Modifier.widthIn(max = 1480.dp).fillMaxWidth().padding(horizontal = 32.dp, vertical = 26.dp),
-                            verticalArrangement = Arrangement.spacedBy(20.dp),
-                        ) {
-                            if (showPassword) ChangePasswordCard(session.api, forced = false, onExpired = onExpired, onDone = { showPassword = false }, onCancel = { showPassword = false })
-                            body()
+                    SideMenu(me, tabs, tab, onSelect = { tab = it }, onFind = { finder = true })
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        TopStrip(me, tab, onFind = { finder = true }, onPassword = { showPassword = !showPassword }, onSignOut = onSignOut)
+                        Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(pageScroll), contentAlignment = Alignment.TopCenter) {
+                            Column(
+                                Modifier.widthIn(max = 1480.dp).fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 40.dp),
+                                verticalArrangement = Arrangement.spacedBy(22.dp),
+                            ) {
+                                if (showPassword) ChangePasswordCard(session.api, forced = false, onExpired = onExpired, onDone = { showPassword = false }, onCancel = { showPassword = false })
+                                body()
+                            }
                         }
                     }
                 }
@@ -468,7 +536,7 @@ private fun StaffShell(platform: PortalPlatform, compact: Boolean, session: Sess
 }
 
 /** Icon for each part of the staff portal */
-private fun tabIcon(t: StaffTab): ImageVector = when (t) {
+internal fun tabIcon(t: StaffTab): ImageVector = when (t) {
     StaffTab.Overview -> Icons.Outlined.Home
     StaffTab.Admissions -> Icons.Outlined.Person
     StaffTab.Website -> Icons.Outlined.Create
@@ -479,96 +547,14 @@ private fun tabIcon(t: StaffTab): ImageVector = when (t) {
 private fun initials(name: String): String =
     name.split(' ').filter { it.isNotBlank() && it.first().isLetter() }.take(2).joinToString("") { it.first().uppercase() }.ifEmpty { "?" }
 
-/** The fixed menu on the left: school, sections, and the signed-in person with Password / Sign out */
-@Composable
-private fun Sidebar(me: UserProfile, tabs: List<StaffTab>, current: StaffTab, onSelect: (StaffTab) -> Unit, onPassword: () -> Unit, onSignOut: () -> Unit) {
-    Column(
-        Modifier.width(248.dp).fillMaxHeight().background(Brand.Navy950).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        val nav = LocalAppNav.current
-        Row(
-            Modifier.padding(start = 6.dp, bottom = 20.dp).clickable { onSelect(tabs.first()) },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            SchoolBadge(nav?.badge, 42)
-            Column {
-                Text(School.SHORT_NAME, color = Color.White, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 18.sp)
-                Text("STAFF PORTAL", color = Brand.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
-            }
-        }
-        Text("MENU", color = Brand.OnDark.copy(alpha = .55f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp, modifier = Modifier.padding(start = 10.dp, bottom = 4.dp))
-        tabs.forEach { t ->
-            val selected = t == current
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                    .background(if (selected) Color.White.copy(alpha = .10f) else Color.Transparent)
-                    .clickable { onSelect(t) }.padding(end = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(Modifier.width(3.dp).height(38.dp).background(if (selected) Brand.Gold else Color.Transparent))
-                Icon(tabIcon(t), contentDescription = null, tint = if (selected) Brand.Gold else Brand.OnDark.copy(alpha = .8f), modifier = Modifier.size(20.dp))
-                Text(
-                    t.label,
-                    color = if (selected) Color.White else Brand.OnDark,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    fontSize = 14.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                val fresh = if (t == StaffTab.Admissions) AppSignals.newApplications else 0
-                if (fresh > 0) {
-                    Text(
-                        "$fresh new",
-                        color = Brand.Navy950, fontWeight = FontWeight.Bold, fontSize = 11.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Brand.Gold).padding(horizontal = 7.dp, vertical = 2.dp),
-                    )
-                }
-            }
-        }
-        if (nav != null) {
-            Text(
-                "PARENTS' PAGES", color = Brand.OnDark.copy(alpha = .55f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp,
-                modifier = Modifier.padding(start = 10.dp, top = 18.dp, bottom = 4.dp),
-            )
-            SideLink("Apply for a learner", Icons.Outlined.Add, nav.onApply)
-            SideLink("Track an application", Icons.Outlined.Search, nav.onTrack)
-            SideLink(nav.websiteLabel, Icons.Outlined.Share, nav.onWebsite)
-        }
-        Spacer(Modifier.weight(1f).heightIn(min = 24.dp))
-        // Connection, settings and theme
-        Row(
-            Modifier.fillMaxWidth().padding(start = 10.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            StatusDot(AppSignals.online, 8)
-            Text(if (AppSignals.online) "Connected" else "Offline - retrying", color = Brand.OnDark.copy(alpha = .8f), fontSize = 12.sp, modifier = Modifier.weight(1f))
-        }
-        nav?.let { n -> ThemeLink(n.onToggleTheme) }
-        nav?.onSettings?.let { SideLink("Settings", Icons.Outlined.Settings, it) }
-        // Signed-in person
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = .06f)).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.size(36.dp).clip(RoundedCornerShape(50)).background(Brand.Gold), contentAlignment = Alignment.Center) {
-                    Text(initials(me.fullName), color = Brand.Navy950, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(me.fullName, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(me.role.label, color = Brand.OnDark.copy(alpha = .75f), fontSize = 11.sp, maxLines = 2, lineHeight = 14.sp, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SidebarButton("Password", Icons.Outlined.Lock, Modifier.weight(1f), onPassword)
-                SidebarButton("Sign out", Icons.AutoMirrored.Outlined.ExitToApp, Modifier.weight(1f), onSignOut)
-            }
-        }
-    }
-}
+/** Other words people might type in "Find a screen" */
+private val findWords = mapOf(
+    StaffTab.Overview to "applicants applications numbers summary",
+    StaffTab.Admissions to "applicants applications admit walk-in",
+    StaffTab.Website to "news pages site",
+    StaffTab.Accounts to "users passwords staff sign in",
+    StaffTab.AccessLog to "security sign-ins log",
+)
 
 /** Round icon button for the phone bar (Password, Sign out) */
 @Composable
@@ -577,49 +563,6 @@ private fun IconChip(icon: ImageVector, label: String, onClick: () -> Unit) {
         Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = .10f)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(18.dp)) }
-}
-
-/** "Dark look" / "Light look" switch in the side menu */
-@Composable
-private fun ThemeLink(onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 13.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(Modifier.width(18.dp), contentAlignment = Alignment.Center) { ThemeGlyph(Brand.OnDark.copy(alpha = .75f), 15) }
-        Text("Dark look", color = Brand.OnDark.copy(alpha = .9f), fontSize = 13.sp, modifier = Modifier.weight(1f))
-        // Small switch
-        Box(
-            Modifier.width(32.dp).height(18.dp).clip(RoundedCornerShape(50)).background(if (ThemeState.dark) Brand.Gold else Color.White.copy(alpha = .18f)).padding(2.dp),
-            contentAlignment = if (ThemeState.dark) Alignment.CenterEnd else Alignment.CenterStart,
-        ) { Box(Modifier.size(14.dp).clip(RoundedCornerShape(50)).background(if (ThemeState.dark) Color(0xFF17123D) else Color.White)) }
-    }
-}
-
-/** A quieter link in the side menu (parents' pages, settings) */
-@Composable
-private fun SideLink(text: String, icon: ImageVector, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 13.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(icon, contentDescription = null, tint = Brand.OnDark.copy(alpha = .65f), modifier = Modifier.size(18.dp))
-        Text(text, color = Brand.OnDark.copy(alpha = .9f), fontSize = 13.sp)
-    }
-}
-
-@Composable
-private fun SidebarButton(text: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    Row(
-        modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = .08f)).clickable(onClick = onClick).padding(vertical = 7.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = Brand.OnDark, modifier = Modifier.size(15.dp))
-        Text(" $text", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-    }
 }
 
 /** Phones and narrow windows: who is signed in, with Password / Sign out */
