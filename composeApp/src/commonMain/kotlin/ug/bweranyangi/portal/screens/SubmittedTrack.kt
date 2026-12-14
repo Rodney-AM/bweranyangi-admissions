@@ -145,8 +145,32 @@ fun TrackScreen(initialReference: String, api: BwerasApi, compact: Boolean) {
                 },
                 color = Brand.Navy900, fontSize = 14.sp,
             )
+            if (r.placeReleased) {
+                Notice("The place offered earlier has been released, as the commitment fee was not received in time or the place was given up. Please call ${School.PHONE} if you have any questions.", Brand.ErrBg, Brand.Err)
+            }
+        }
+        r.interview?.let { i ->
+            Card {
+                Text(i.kind.label, fontFamily = SerifFont, fontSize = 20.sp, color = Brand.Navy900)
+                Text("${ParentMessages.prettyDate(i.date)} at ${i.time}, ${i.place}.", color = Brand.Navy900, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                if (i.note.isNotBlank()) Text(i.note, color = Brand.Navy900, fontSize = 14.sp)
+                Text("If she cannot come on that day, please call ${School.PHONE}.", color = Brand.Muted, fontSize = 13.sp)
+            }
         }
         if (fee != null) FeeCard(fee, r.admissionNumber, r.learnerName)
+        r.reporting?.let { rep ->
+            Card {
+                Text("Reporting day", fontFamily = SerifFont, fontSize = 20.sp, color = Brand.Navy900)
+                Text(
+                    if (rep.date.isNotBlank()) "${ParentMessages.prettyDate(rep.date)}, ${rep.time}." else "The reporting date will be announced. Check here again or wait for our SMS.",
+                    color = Brand.Navy900, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                )
+                if (rep.whatToBring.isNotEmpty()) {
+                    Text("What to bring", color = Brand.Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    rep.whatToBring.forEach { Text("- $it", color = Brand.Navy900, fontSize = 14.sp) }
+                }
+            }
+        }
     }
 }
 

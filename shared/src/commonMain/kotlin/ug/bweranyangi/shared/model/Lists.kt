@@ -33,6 +33,7 @@ enum class ListColumn(val key: String, val label: String, val width: Int, val de
     Receipt("receipt", "Receipt no.", 13),
     Signature("sign", "Signature", 16),
     Remarks("remarks", "Remarks", 18),
+    Reported("reported", "Reported", 11),
     ;
 
     companion object {
@@ -54,6 +55,16 @@ enum class ListSort(val key: String, val label: String) {
     Results("results", "Best results first"),
 }
 
+/** Which admitted learners a list includes */
+enum class ListOnly(val key: String, val label: String) {
+    All("all", "Every admitted learner"),
+    Confirmed("confirmed", "Places confirmed (fee received)"),
+    Unpaid("unpaid", "Commitment fee not yet received"),
+    Overdue("overdue", "Fee overdue (past the deadline)"),
+    NotReported("notreported", "Confirmed, not yet reported"),
+    Reported("reported", "Reported"),
+}
+
 enum class ListFormat(val key: String, val label: String) {
     Print("html", "Print"),
     Pdf("pdf", "PDF"),
@@ -69,7 +80,7 @@ data class ListOptions(
     val streams: List<String> = emptyList(),
     /** Only these houses (empty = all) */
     val houses: List<String> = emptyList(),
-    val confirmedOnly: Boolean = false,
+    val only: ListOnly = ListOnly.All,
     /** Only admitted learners still without a house and room */
     val withoutBedOnly: Boolean = false,
     val columns: List<ListColumn> = ListColumn.defaults,
@@ -85,7 +96,7 @@ data class ListOptions(
         classLabel?.let { add("class=${enc(it)}") }
         if (streams.isNotEmpty()) add("streams=${enc(streams.joinToString(","))}")
         if (houses.isNotEmpty()) add("houses=${enc(houses.joinToString("|"))}")
-        if (confirmedOnly) add("only=confirmed")
+        if (only != ListOnly.All) add("only=${only.key}")
         if (withoutBedOnly) add("nobed=1")
         add("cols=${columns.joinToString(",") { it.key }}")
         add("sort=${sort.key}")
@@ -99,7 +110,7 @@ data class ListOptions(
             classLabel = q("class")?.takeIf { it.isNotBlank() && it != "all" },
             streams = q("streams")?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty(),
             houses = q("houses")?.split("|")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty(),
-            confirmedOnly = q("only") == "confirmed",
+            only = ListOnly.entries.firstOrNull { it.key == q("only") } ?: ListOnly.All,
             withoutBedOnly = q("nobed") == "1",
             columns = q("cols")?.split(",")?.mapNotNull { ListColumn.byKey(it.trim()) }?.distinct()?.ifEmpty { null } ?: ListColumn.defaults,
             sort = ListSort.entries.firstOrNull { it.key == q("sort") } ?: ListSort.Name,

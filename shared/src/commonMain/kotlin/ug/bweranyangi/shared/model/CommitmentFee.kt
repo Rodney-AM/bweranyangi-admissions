@@ -31,6 +31,8 @@ data class CommitmentFee(
     val paidOn: String? = null,
     val recordedBy: String? = null,
     val recordedAt: String? = null,
+    /** Reminders already sent: "before" (a few days before the deadline) and "due" (on the day) */
+    val reminders: List<String> = emptyList(),
 ) {
     val received: Boolean get() = status == FeeStatus.Received
 }
@@ -52,6 +54,16 @@ enum class NoticeKind(val label: String) {
     Waitlisted("Waiting list"),
     /** Not offered a place */
     Regret("Not admitted"),
+    /** The commitment fee is due soon, or today */
+    FeeReminder("Commitment fee reminder"),
+    /** The commitment fee was received: place confirmed, with the reporting date */
+    Confirmed("Place confirmed"),
+    /** The place was given up (fee not paid, parent withdrew) */
+    PlaceReleased("Place released"),
+    /** Invited for an interview or placement test */
+    Interview("Interview or test"),
+    /** A message the school sent to a group of parents */
+    Group("Message from the school"),
 }
 
 /** A message sent to the parent (or a note that the office told them itself) */
@@ -108,7 +120,32 @@ data class AdmissionSettings(
     val closingDate: String = "",
     /** Places available per class label ("S.1" -> 400); 0 or missing = no limit set */
     val places: Map<String, Int> = emptyMap(),
+    /** Commitment fee reminder this many days before the deadline (0 = none) */
+    val reminderDaysBefore: Int = 3,
+    /** Another reminder on the morning of the deadline */
+    val remindOnDueDay: Boolean = true,
+    /** When a place is released, admit the next learner on the waiting list at once (otherwise staff do it in one click) */
+    val autoOfferWaitlist: Boolean = false,
+    /** Text the parent when the commitment fee is recorded (place confirmed, reporting date) */
+    val notifyOnFee: Boolean = true,
+    /** Reporting date per class label ("S.1" -> "2027-02-08") */
+    val reportingDates: Map<String, String> = emptyMap(),
+    val reportingTime: String = "8:00 am to 5:00 pm",
+    /** What to bring on reporting day, one item per line */
+    val whatToBring: String = "The admission form, filled in and signed\nThe bank receipt for the commitment fee\nThe result slip or last report card\nA copy of the birth certificate\nTwo passport photographs\nThe school uniform and the items on the requirements list",
+    /** Interviews and placement tests for transfers */
+    val interviewPlace: String = "Admissions Office",
+    val interviewNote: String = "Please bring the latest report card, a pen, a pencil and a mathematical set.",
+    /** Cost of one SMS page, used to price messages to a group */
+    val smsCostUgx: Long = 30,
 ) {
+    /** The reporting details for a class, blank date when not set */
+    fun reportingFor(cls: EntryClass): ReportingInfo = ReportingInfo(
+        date = reportingDates[cls.label].orEmpty(),
+        time = reportingTime,
+        whatToBring = whatToBring.lines().map { it.trim().trimStart('-', '•', '*').trim() }.filter { it.isNotEmpty() },
+    )
+
     /** House names in the school's order */
     val houses: List<String> get() = dormitories.map { it.name }
 

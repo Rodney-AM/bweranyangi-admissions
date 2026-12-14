@@ -120,6 +120,7 @@ import ug.bweranyangi.shared.model.PrintLink
 import ug.bweranyangi.shared.model.ListColumn
 import ug.bweranyangi.shared.model.ListFormat
 import ug.bweranyangi.shared.model.ListGrouping
+import ug.bweranyangi.shared.model.ListOnly
 import ug.bweranyangi.shared.model.ListLayout
 import ug.bweranyangi.shared.model.ListOptions
 import ug.bweranyangi.shared.model.ListSort
@@ -128,6 +129,8 @@ import ug.bweranyangi.shared.model.Residence
 import ug.bweranyangi.shared.model.Streams
 import ug.bweranyangi.shared.model.WalkInRequest
 import ug.bweranyangi.shared.model.ParentMessages
+import ug.bweranyangi.shared.model.DuplicateHint
+import ug.bweranyangi.shared.model.WaitingListView
 
 /** Which applicants are listed */
 private enum class View(val label: String) {
@@ -140,6 +143,11 @@ private enum class View(val label: String) {
     Waitlisted("Waiting list"),
     NotAdmitted("Not admitted"),
     Late("Late applications"),
+    Interviews("Interviews and tests"),
+    Duplicates("Possible duplicates"),
+    NotReported("Not yet reported"),
+    Reported("Reported"),
+    Released("Places released"),
 }
 
 /**
@@ -160,6 +168,9 @@ fun AdmissionsDashboard(platform: PortalPlatform, sessionToken: String, compact:
 private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean, isAdmin: Boolean) {
     var group by remember { mutableStateOf(ApplicantGroup.SeniorOne) }
     var view by remember { mutableStateOf(View.All) }
+    var sort by remember(group) { mutableStateOf(if (group.isMainIntake) ApplicantSort.Results else ApplicantSort.Oldest) }
+    var duplicates by remember { mutableStateOf<Map<String, List<DuplicateHint>>>(emptyMap()) }
+    var waiting by remember { mutableStateOf<WaitingListView?>(null) }
     var apps by remember { mutableStateOf<List<Application>>(emptyList()) }
     var stats by remember { mutableStateOf<ApplicationStats?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -237,6 +248,8 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
         try {
             apps = api.applications(group)
             stats = api.stats(group)
+            duplicates = runCatching { api.duplicates(group) }.getOrDefault(emptyMap())
+            waiting = runCatching { api.waitingList(group) }.getOrNull()
         } catch (e: Throwable) {
             error = "Could not load applications. ${friendlyError(e)}"
         } finally {
@@ -299,10 +312,15 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
             View.Waitlisted -> a.status == ApplicationStatus.Waitlisted
             View.NotAdmitted -> a.status == ApplicationStatus.Rejected
             View.Late -> a.late
+            View.Interviews -> a.interview != null
+            View.Duplicates -> duplicates.containsKey(a.id)
+            View.NotReported -> a.placeConfirmed && a.reportedAt == null
+            View.Reported -> a.reported
+            View.Released -> a.released != null
         }
     }
     val viewCounts = View.entries.associateWith { v -> apps.count { inView(it, v) } }
-    val shown = apps.filter { a ->
+    val shown = sortApplicants(apps.filter { a ->
         val fee = a.commitmentFee
         inView(a, view) && (
             query.isBlank() || listOfNotNull(
@@ -310,7 +328,7 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
                 a.ple?.primarySchool, a.uce?.previousSchool, a.transfer?.currentSchool, a.aLevel?.combinationCode, fee?.receiptNumber,
             ).any { it.contains(query.trim(), ignoreCase = true) }
             )
-    }
+    }, sort, waiting?.order.orEmpty())
 
     // Parts of the page: 0 Applications, 1 Placement, 2 Lists & printing, 3 Fees & settings (Director of Studies)
     var sub by remember { mutableIntStateOf(0) }
@@ -341,7 +359,7 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
             else "The commitment fee and bank details have not been set yet. Ask the Director of Studies to set them before admitting learners.",
             Brand.ErrBg, Brand.Err,
         ) {
-            if (isAdmin) ActionButton("Set them now", Icons.Outlined.Settings) { sub = 3 }
+            if (isAdmin) ActionButton("Set them now", Icons.Outlined.Settings) { sub = 6 }
         }
     }
 
@@ -377,6 +395,9 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
             "Applications" to (st?.total ?: apps.size),
             "Placement" to unplaced.takeIf { it > 0 },
             "Lists & printing" to null,
+            "Reporting day" to (st?.confirmed?.minus(st.reported))?.takeIf { it > 0 },
+            "Messages" to null,
+            "Report" to null,
             if (isAdmin) "Fees & settings" to null else null,
         ),
         selected = sub,
@@ -417,6 +438,27 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
                 }) { api.notifyParent(app.id, send) }
             },
             onViewDocument = { viewDocument(app) },
+            duplicates = duplicates[app.id].orEmpty(),
+            followUp = {
+                val b = busyId == app.id
+                InterviewSection(
+                    app, b, today, sv?.settings?.interviewPlace ?: "Admissions Office", sv?.settings?.interviewNote.orEmpty(),
+                    onSchedule = { r -> act(app, { u -> "${u.learner.fullName}: ${u.interview?.kind?.label?.lowercase() ?: "interview"} set for ${u.interview?.date?.let(ParentMessages::prettyDate) ?: ""}" + if (r.notifyParent) ", parent told." else "." }) { api.scheduleInterview(app.id, r) } },
+                    onResult = { r -> act(app, { u -> "${u.learner.fullName}: result saved (${r.outcome.label})." }) { api.recordInterview(app.id, r) } },
+                )
+                ReportedRow(app, b) { yes -> act(app, { u -> if (u.reportedAt != null) "${u.learner.fullName} has reported." else "${u.learner.fullName}: reporting undone." }) { api.markReported(app.id, yes) } }
+                ReleasePlaceButton(app, b, today) { r ->
+                    busyId = app.id; message = null; error = null
+                    scope.launch {
+                        try {
+                            val res = api.release(app.id, r)
+                            message = "${app.learner.fullName}: place released." + if (res.offered.isNotEmpty()) " ${res.offered.size} learner(s) admitted from the waiting list." else ""
+                            refresh++
+                        } catch (e: Throwable) { error = friendlyError(e) } finally { busyId = null }
+                    }
+                }
+                OtherMessages(app)
+            },
         )
     }
 
@@ -483,6 +525,14 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
                 }
             }
 
+            SortChips(sort) { sort = it }
+            if (view == View.Waitlisted) {
+                WaitingListBanner(api, group, waiting, apps, onDone = { message = it; refresh++ }, onError = { error = it })
+            }
+            if (view == View.AwaitingFee || view == View.Overdue) {
+                FeeFollowUpBanner(api, group, viewCounts[View.Overdue] ?: 0, viewCounts[View.AwaitingFee] ?: 0, isAdmin, onDone = { message = it; refresh++ }, onError = { error = it })
+            }
+
             when {
                 loading -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Brand.Crimson) }
                 shown.isEmpty() -> SectionCard {
@@ -490,7 +540,12 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
                     Text("Try another class, another filter, or clear the search.", color = Ws.Soft, fontSize = 13.sp)
                 }
                 else -> BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val order = if (group.isMainIntake) "best aggregates first" else "oldest first"
+                    val order = when (sort) {
+                        ApplicantSort.Results -> if (view == View.Waitlisted) "in waiting-list order" else "best results first"
+                        ApplicantSort.Name -> "A-Z by name"
+                        ApplicantSort.Newest -> "newest first"
+                        ApplicantSort.Oldest -> "oldest first"
+                    }
                     if (maxWidth >= 980.dp) {
                         // Two panes: the list on the left, the chosen applicant's full record on the right
                         val selected = shown.firstOrNull { it.id == selectedId } ?: shown.first()
@@ -507,7 +562,7 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
                                 )
                                 Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
                                     shown.forEach { app ->
-                                        ApplicantListItem(app, app.id == selected.id, today) { selectedId = app.id }
+                                        ApplicantListItem(app, app.id == selected.id, today, duplicates.containsKey(app.id)) { selectedId = app.id }
                                     }
                                 }
                             }
@@ -520,7 +575,7 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
                             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Ws.Radius)).background(Brand.Surface).border(1.dp, Ws.Line, RoundedCornerShape(Ws.Radius))) {
                                 shown.forEach { app ->
                                     val open = app.id == selectedId
-                                    ApplicantListItem(app, open, today) { selectedId = if (open) null else app.id }
+                                    ApplicantListItem(app, open, today, duplicates.containsKey(app.id)) { selectedId = if (open) null else app.id }
                                     if (open) Box(Modifier.fillMaxWidth().background(Ws.Page).padding(10.dp)) { detailFor(app) }
                                 }
                             }
@@ -560,6 +615,15 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
         }
         // ------------------------------------------------------------ Lists & printing
         2 -> ListsCard(api, platform, printLink, group, sv?.settings, streamsInUse, compact)
+        // ------------------------------------------------------------ Reporting day
+        3 -> ReportingDayTab(
+            api, platform, group, apps, sv?.settings?.reportingFor(group.entryClass)?.date.orEmpty(),
+            onChanged = { message = it; refresh++ }, onError = { error = it },
+        )
+        // ------------------------------------------------------------ Messages to a group
+        4 -> GroupMessagesTab(api, group, isAdmin, sv?.settings?.smsCostUgx ?: 30, onDone = { message = it; refresh++ }, onError = { error = it })
+        // ------------------------------------------------------------ Admissions report
+        5 -> key(refresh) { AdmissionsReportCard(api, platform) }
         // ------------------------------------------------------------ Fees & settings
         else -> if (isAdmin) {
             if (sv != null) {
@@ -630,7 +694,7 @@ private fun statusColors(status: ApplicationStatus): Pair<Color, Color> = when (
 
 /** One applicant in the list: name, class and district, aggregate, status and fee */
 @Composable
-private fun ApplicantListItem(app: Application, selected: Boolean, today: String, onClick: () -> Unit) {
+private fun ApplicantListItem(app: Application, selected: Boolean, today: String, duplicate: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(if (selected) Brand.Navy50 else Brand.Surface).clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
@@ -649,8 +713,14 @@ private fun ApplicantListItem(app: Application, selected: Boolean, today: String
             Badge(app.status.label, bg, fg)
             app.commitmentFee?.takeIf { app.status == ApplicationStatus.Admitted }?.let { fee ->
                 val overdue = !fee.received && fee.dueDate < today
-                Badge(if (fee.received) "Fee paid" else if (overdue) "Fee overdue" else "Fee due", if (fee.received) Brand.OkBg else if (overdue) Brand.ErrBg else Brand.Gold50, if (fee.received) Brand.Ok else if (overdue) Brand.Err else Brand.Navy900)
+                Badge(
+                    if (app.reportedAt != null) "Reported" else if (fee.received) "Fee paid" else if (overdue) "Fee overdue" else "Fee due",
+                    if (fee.received) Brand.OkBg else if (overdue) Brand.ErrBg else Brand.Gold50, if (fee.received) Brand.Ok else if (overdue) Brand.Err else Brand.Navy900,
+                )
             }
+            app.released?.let { Badge("Place released", Brand.ErrBg, Brand.Err) }
+            app.interview?.takeIf { !it.done }?.let { Badge(it.kind.label + " " + it.date.takeLast(5), Brand.Gold50, Brand.Navy900) }
+            if (duplicate) Badge("Duplicate?", Brand.Gold50, Brand.Err)
         }
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(Ws.Line))
@@ -670,8 +740,11 @@ private fun ApplicationRow(
     onFee: (FeeReceiptRequest) -> Unit,
     onNotify: (send: Boolean) -> Unit,
     onViewDocument: () -> Unit,
+    duplicates: List<DuplicateHint> = emptyList(),
+    followUp: @Composable () -> Unit = {},
 ) {
     Card(padding = 16) {
+        DuplicateWarning(duplicates)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(app.learner.fullName, fontWeight = FontWeight.SemiBold, color = Brand.Navy900, fontSize = 16.sp)
@@ -729,6 +802,8 @@ private fun ApplicationRow(
             HorizontalDivider(color = Brand.Navy100)
             ParentSection(app, busy, settings, onNotify)
         }
+        HorizontalDivider(color = Brand.Navy100)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { followUp() }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, if (compact) Alignment.Start else Alignment.End)) {
             // The result slip / report card the parent uploaded (walk-ins have none)
@@ -1139,7 +1214,7 @@ private fun ListsCard(api: BwerasApi, platform: PortalPlatform, link: PrintLink?
     var allClasses by remember { mutableStateOf(false) }
     var streams by remember(group) { mutableStateOf(emptySet<String>()) }
     var houses by remember { mutableStateOf(emptySet<String>()) }
-    var confirmedOnly by remember { mutableStateOf(false) }
+    var only by remember { mutableStateOf(ListOnly.All) }
     var withoutBedOnly by remember { mutableStateOf(false) }
     var columns by remember { mutableStateOf(ListColumn.defaults.toSet()) }
     var sort by remember { mutableStateOf(ListSort.Name) }
@@ -1153,7 +1228,7 @@ private fun ListsCard(api: BwerasApi, platform: PortalPlatform, link: PrintLink?
         classLabel = if (allClasses) null else cls.label,
         streams = if (allClasses) emptyList() else streams.toList().sorted(),
         houses = settings?.houses?.filter { it in houses }.orEmpty(),
-        confirmedOnly = confirmedOnly,
+        only = only,
         withoutBedOnly = withoutBedOnly,
         columns = ordered,
         sort = sort,
@@ -1273,7 +1348,9 @@ private fun ListsCard(api: BwerasApi, platform: PortalPlatform, link: PrintLink?
             }
             Label("Learners")
             ChipRow {
-                Chip("Only places confirmed", confirmedOnly) { confirmedOnly = !confirmedOnly }
+                ListOnly.entries.forEach { o -> Chip(o.label, o == only) { only = o } }
+            }
+            ChipRow {
                 Chip("Only learners without a bed", withoutBedOnly) { withoutBedOnly = !withoutBedOnly }
             }
             Label("Sort by")
@@ -1455,6 +1532,16 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
     var capacity by remember(s) { mutableStateOf(EntryClass.entries.associate { it.label to s.capacityFor(it).toString() }) }
     var closing by remember(s) { mutableStateOf(s.closingDate) }
     var places by remember(s) { mutableStateOf(EntryClass.entries.associate { it.label to (s.placesFor(it).takeIf { n -> n > 0 }?.toString() ?: "") }) }
+    var reminderDays by remember(s) { mutableStateOf(s.reminderDaysBefore.toString()) }
+    var remindOnDay by remember(s) { mutableStateOf(s.remindOnDueDay) }
+    var autoOffer by remember(s) { mutableStateOf(s.autoOfferWaitlist) }
+    var notifyOnFee by remember(s) { mutableStateOf(s.notifyOnFee) }
+    var reportingDates by remember(s) { mutableStateOf(EntryClass.entries.associate { it.label to s.reportingDates[it.label].orEmpty() }) }
+    var reportingTime by remember(s) { mutableStateOf(s.reportingTime) }
+    var whatToBring by remember(s) { mutableStateOf(s.whatToBring) }
+    var interviewPlace by remember(s) { mutableStateOf(s.interviewPlace) }
+    var interviewNote by remember(s) { mutableStateOf(s.interviewNote) }
+    var smsCost by remember(s) { mutableStateOf(s.smsCostUgx.toString()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -1525,6 +1612,50 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
                 fontSize = 13.sp, color = Brand.Navy900,
             )
         }
+
+        Text("Reminders and the waiting list", fontWeight = FontWeight.Bold, color = Brand.Navy900, fontSize = 15.sp)
+        Text(
+            "Parents who have not paid the commitment fee get an SMS reminder before the deadline and on the day (between 8 am and 7 pm, at most one of each). " +
+                "After the deadline the Director of Studies can release unpaid places and offer them to the waiting list.",
+            color = Brand.Navy900, fontSize = 13.sp,
+        )
+        FieldPair(
+            compact,
+            { m -> FormField("Remind this many days before the deadline", reminderDays, { reminderDays = it.filter(Char::isDigit).take(2) }, null, m, keyboardType = KeyboardType.Number, hint = "0 = no early reminder") },
+            { m -> FormField("SMS price per page, UGX", smsCost, { smsCost = it.filter(Char::isDigit).take(4) }, null, m, keyboardType = KeyboardType.Number, hint = "Used to show what a group message costs") },
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = remindOnDay, onCheckedChange = { remindOnDay = it })
+            Text("Also remind on the deadline day", fontSize = 13.sp, color = Brand.Navy900)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = notifyOnFee, onCheckedChange = { notifyOnFee = it })
+            Text("When the fee is recorded, tell the parent the place is confirmed, with the reporting date and what to bring", fontSize = 13.sp, color = Brand.Navy900)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = autoOffer, onCheckedChange = { autoOffer = it })
+            Text("When a place is released, admit the next learner on the waiting list automatically", fontSize = 13.sp, color = Brand.Navy900)
+        }
+
+        Text("Reporting day", fontWeight = FontWeight.Bold, color = Brand.Navy900, fontSize = 15.sp)
+        Text("Parents see this on the tracking page and in the message that confirms the place.", color = Brand.Navy900, fontSize = 13.sp)
+        EntryClass.entries.chunked(2).forEach { pair ->
+            FieldPair(
+                compact,
+                { m -> FormField("${pair[0].label} reporting date", reportingDates[pair[0].label].orEmpty(), { v -> reportingDates = reportingDates + (pair[0].label to v.take(10)) }, null, m, required = false, placeholder = "YYYY-MM-DD") },
+                { m -> FormField("${pair[1].label} reporting date", reportingDates[pair[1].label].orEmpty(), { v -> reportingDates = reportingDates + (pair[1].label to v.take(10)) }, null, m, required = false, placeholder = "YYYY-MM-DD") },
+            )
+        }
+        FormField("Reporting time", reportingTime, { reportingTime = it.take(60) }, null, required = false)
+        FormField("What to bring (one item per line)", whatToBring, { whatToBring = it.take(1500) }, null, required = false, singleLine = false)
+
+        Text("Interviews and tests", fontWeight = FontWeight.Bold, color = Brand.Navy900, fontSize = 15.sp)
+        FieldPair(
+            compact,
+            { m -> FormField("Usual place", interviewPlace, { interviewPlace = it.take(80) }, null, m, required = false) },
+            { m -> FormField("Usual note for the parent", interviewNote, { interviewNote = it.take(240) }, null, m, required = false) },
+        )
+
         error?.let { Notice(it, Brand.ErrBg, Brand.Err) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(shape = Ws.Btn,
@@ -1535,7 +1666,7 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
                         try {
                             onSaved(
                                 api.saveAdmissionSettings(
-                                    AdmissionSettings(
+                                    s.copy(
                                         oLevelFeeUgx = oLevel.toLongOrNull() ?: 0, aLevelFeeUgx = aLevel.toLongOrNull() ?: 0,
                                         deadline = deadline.trim(), daysToPay = days.toIntOrNull() ?: 14,
                                         bankName = bank, accountName = accountName, accountNumber = accountNumber, branch = branch,
@@ -1543,6 +1674,12 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
                                         streamCapacity = capacity.mapValues { (_, v) -> (v.toIntOrNull() ?: 100).coerceIn(10, 500) },
                                         closingDate = closing.trim(),
                                         places = places.mapValues { (_, v) -> v.toIntOrNull() ?: 0 }.filterValues { it > 0 },
+                                        reminderDaysBefore = (reminderDays.toIntOrNull() ?: 3).coerceIn(0, 30),
+                                        remindOnDueDay = remindOnDay, autoOfferWaitlist = autoOffer, notifyOnFee = notifyOnFee,
+                                        reportingDates = reportingDates.mapValues { (_, v) -> v.trim() }.filterValues { it.isNotEmpty() },
+                                        reportingTime = reportingTime.trim().ifEmpty { "8:00 am to 5:00 pm" },
+                                        whatToBring = whatToBring.trim(), interviewPlace = interviewPlace.trim().ifEmpty { "Admissions Office" },
+                                        interviewNote = interviewNote.trim(), smsCostUgx = smsCost.toLongOrNull() ?: 30,
                                     ),
                                 ),
                             )
@@ -1712,7 +1849,7 @@ private fun DecisionConfirmDialog(
 }
 
 /** YYYY-MM-DD plus [days] (calendar arithmetic without a date library) */
-private fun addDays(iso: String, days: Int): String {
+internal fun addDays(iso: String, days: Int): String {
     val p = iso.split("-").mapNotNull { it.toIntOrNull() }
     if (p.size != 3) return iso
     var (y, m, d) = Triple(p[0], p[1], p[2])

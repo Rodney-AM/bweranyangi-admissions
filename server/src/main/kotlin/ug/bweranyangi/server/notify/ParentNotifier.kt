@@ -64,12 +64,23 @@ class ParentNotifier(
             by = by,
         )
 
-    private suspend fun send(app: Application, kind: NoticeKind, smsText: String, message: ug.bweranyangi.shared.model.ParentEmail, by: String?): List<ParentNotice> {
+    /** Any other message (reminders, place confirmed or released, interviews, messages to a group); either channel can be left out */
+    suspend fun custom(
+        app: Application, kind: NoticeKind, smsText: String, message: ug.bweranyangi.shared.model.ParentEmail, by: String?,
+        sms: Boolean = true, email: Boolean = true,
+    ): List<ParentNotice> = send(app, kind, smsText, message, by, sms, email)
+
+    private suspend fun send(
+        app: Application, kind: NoticeKind, smsText: String, message: ug.bweranyangi.shared.model.ParentEmail, by: String?,
+        useSms: Boolean = true, useEmail: Boolean = true,
+    ): List<ParentNotice> {
         val subject = message.subject
         val emailText = message.text
         val now = Instant.now().toString()
         val out = mutableListOf<ParentNotice>()
-        if (sms.enabled) {
+        if (!useSms) {
+            // this message goes by email only
+        } else if (sms.enabled) {
             val r = sms.send(app.guardian.phone, smsText)
             out += ParentNotice(NoticeChannel.Sms, kind, app.guardian.phone, smsText, now, by, r.sent, r.error)
         } else if (simulateSms) {
@@ -78,7 +89,7 @@ class ParentNotifier(
         } else {
             log.info("[SMS not set up] {} for {} would go to {}: {}", kind, app.id, app.guardian.phone, smsText)
         }
-        val address = app.guardian.email?.trim()?.takeIf { it.contains('@') }
+        val address = app.guardian.email?.trim()?.takeIf { it.contains('@') && useEmail }
         if (address != null) {
             if (email.enabled) {
                 val r = email.send(address, subject, emailText, EmailHtml.render(message), mapOf(EmailHtml.BADGE_ID to EmailHtml.badge))

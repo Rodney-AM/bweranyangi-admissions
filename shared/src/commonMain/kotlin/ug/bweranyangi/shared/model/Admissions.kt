@@ -173,6 +173,13 @@ data class Application(
     /** Submitted after the closing date for the class (S.1 / S.5 main intakes) */
     val late: Boolean = false,
     val walkIn: WalkInDetails? = null,
+    /** Interview or placement test (usually for transfers) */
+    val interview: Interview? = null,
+    /** Reporting day: when she arrived at school, and who ticked her in */
+    val reportedAt: String? = null,
+    val reportedBy: String? = null,
+    /** Set when an admitted learner's place was given up (fee not paid, parent withdrew) */
+    val released: ReleasedPlace? = null,
     val createdAt: String,
     val updatedAt: String,
 ) {
@@ -184,6 +191,12 @@ data class Application(
 
     /** "S.1 C" once a stream is set */
     val classAndStream: String get() = entryClass.label + (stream?.let { " $it" } ?: "")
+
+    /** Place confirmed and she has arrived at school */
+    val reported: Boolean get() = placeConfirmed && reportedAt != null
+
+    /** The exam index number she applied with (PLE, UCE or a walk-in's) */
+    val examIndex: String? get() = (ple?.indexNumber ?: uce?.indexNumber ?: walkIn?.indexNumber)?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
 
     /** The parent has been told about the admission (by SMS, email or the office) */
     val parentNotified: Boolean get() = notices.any { it.kind == NoticeKind.Admission && it.delivered }
@@ -216,6 +229,10 @@ data class ApplicationStats(
     val overdue: Int = 0,
     /** Admitted but the parent has not yet been told */
     val notNotified: Int = 0,
+    /** Place confirmed and arrived on reporting day */
+    val reported: Int = 0,
+    /** Interview or test set, no result yet */
+    val interviewsPending: Int = 0,
 )
 
 @Serializable

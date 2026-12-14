@@ -1,5 +1,30 @@
 # Changelog - Website & Online Admissions edition
 
+## 2026-12-15 - After the decision: reminders, waiting list, reporting day, interviews, messages, report, sorting
+- Commitment fee reminders: parents who have not paid get an SMS a few days before the deadline (3 by default) and
+  on the day, between 8 am and 7 pm, at most one of each. "Send due reminders now" on the fee lists. Set in
+  Fees & settings.
+- Releasing places: an unpaid admitted learner's place can be released (fee not paid, parent withdrew, other). Her
+  stream and bed are freed; her admission number is never reused. The Director of Studies can release every overdue
+  place at once. The parent can be told by SMS and email.
+- Waiting list: shown in the order places are offered (on time first, then best results). "Offer the next place"
+  admits the next learner when a place is free; releasing a place can offer it at once, or automatically if set.
+- Possible duplicates: the same LIN, the same index number, the same name and date of birth, or the same parent
+  phone and date of birth in one intake are flagged in the list and on the record. A second application with an
+  index number already received is refused, unless it comes from the same parent (then the first is returned).
+- Reporting day: a new tab lists confirmed learners A-Z with an "Arrived" button, search, counts, and a printable
+  register (or only those not yet reported). When the fee is recorded the parent gets an SMS and email with the
+  reporting date, time and what to bring, also shown on "Track application".
+- Interviews and placement tests (mostly for transfers): set the date, time and place on the record, tell the
+  parent, then record the result. The parent sees it on "Track application".
+- Messages: one SMS (and email) to a group of parents, by class and group (fee not paid, confirmed, not reported,
+  waiting list...). "Check the group" shows how many parents and the SMS cost first; only the Director of Studies
+  can send. A log of what was sent.
+- Report: applications and places by class, results, districts and previous schools, with PDF and Excel.
+- Sorting: the applicant list sorts by best results, name A-Z, newest or oldest. Lists already sort A-Z; lists can
+  now also be limited to unpaid, overdue, reported or not yet reported learners, with a "Reported" column.
+- No database change: the new details are kept inside each application and in the settings.
+
 ## 2026-12-14 - Security improvements
 - Sign-in keys: the database now keeps only a SHA-256 fingerprint of each key, so a copy of the database cannot be
   used to sign in. Existing sessions keep working and are switched over the first time they are used.
