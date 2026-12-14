@@ -39,6 +39,10 @@ object Passwords {
         return (1..length).map { chars[random.nextInt(chars.length)] }.joinToString("")
     }
 
+    /** What is stored for a session: the SHA-256 of its token, in hex (64 characters) */
+    fun tokenHash(token: String): String =
+        MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+
     fun token(): String {
         val bytes = ByteArray(32).also(random::nextBytes)
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)

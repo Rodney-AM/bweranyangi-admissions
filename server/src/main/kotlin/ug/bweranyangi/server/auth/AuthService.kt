@@ -8,6 +8,7 @@ import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.or
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.less
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.greater
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.neq
@@ -141,7 +142,8 @@ class AuthService(private val db: Database) {
         transaction(db) {
             SessionsTable.deleteWhere { SessionsTable.expiresAt less System.currentTimeMillis() }
             SessionsTable.insert {
-                it[SessionsTable.token] = token
+                // Only a SHA-256 fingerprint is kept: a copy of the database cannot be used to sign in as anyone
+                it[SessionsTable.token] = Passwords.tokenHash(token)
                 it[userId] = user.id
                 it[expiresAt] = System.currentTimeMillis() + sessionLength(user)
             }
@@ -282,15 +284,26 @@ class AuthService(private val db: Database) {
         )
     }
 
-    fun logout(token: String) = transaction(db) { SessionsTable.deleteWhere { SessionsTable.token eq token } }
+    fun logout(token: String) = transaction(db) {
+        val hashed = Passwords.tokenHash(token)
+        SessionsTable.deleteWhere { (SessionsTable.token eq hashed) or (SessionsTable.token eq token) }
+    }
 
     fun userForToken(token: String?): UserProfile? {
         if (token.isNullOrBlank()) return null
         return transaction(db) {
-            val session = SessionsTable.selectAll().where { SessionsTable.token eq token }.firstOrNull() ?: return@transaction null
+            val hashed = Passwords.tokenHash(token)
+            val session = SessionsTable.selectAll().where { SessionsTable.token eq hashed }.firstOrNull() ?: run {
+                // A session from before fingerprints were kept: switch it over the first time it is used. Old keys are
+                // 43 characters; a 64-character value is a fingerprint copied from the database and is never accepted.
+                if (token.length == 64) return@transaction null
+                SessionsTable.selectAll().where { SessionsTable.token eq token }.firstOrNull() ?: return@transaction null
+                SessionsTable.update({ SessionsTable.token eq token }) { it[SessionsTable.token] = hashed }
+                SessionsTable.selectAll().where { SessionsTable.token eq hashed }.firstOrNull()
+            } ?: return@transaction null
             val now = System.currentTimeMillis()
             if (session[SessionsTable.expiresAt] < now) {
-                SessionsTable.deleteWhere { SessionsTable.token eq token }
+                SessionsTable.deleteWhere { SessionsTable.token eq hashed }
                 return@transaction null
             }
             val user = UsersTable.selectAll().where { UsersTable.id eq session[SessionsTable.userId] }.firstOrNull()
@@ -298,7 +311,7 @@ class AuthService(private val db: Database) {
             // Staff: every request keeps the session alive for another STAFF_IDLE_MINUTES
             // (written at most once a minute to keep the database quiet)
             if (user.usesShortSessions && session[SessionsTable.expiresAt] - now < staffIdleMillis - 60_000) {
-                SessionsTable.update({ SessionsTable.token eq token }) { it[expiresAt] = now + staffIdleMillis }
+                SessionsTable.update({ SessionsTable.token eq hashed }) { it[expiresAt] = now + staffIdleMillis }
             }
             user
         }
