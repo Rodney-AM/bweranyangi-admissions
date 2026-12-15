@@ -27,12 +27,13 @@ class SmsService(private val config: AppConfig) {
     data class Result(val sent: Boolean, val error: String?)
 
     /**
-     * Sends one SMS. A failure that may pass (no connection, the provider busy or down) is tried again twice,
-     * after 2 and 8 seconds; a refusal of the message itself (a wrong number) is not.
+     * Sends one SMS. With [retry], a failure that may pass (no connection, the provider busy or down) is tried again
+     * twice, after 1 and 3 seconds; a refusal of the message itself (a wrong number) is not. Texts sent while someone
+     * waits at the gate go without retries.
      */
-    suspend fun send(to: String, text: String): Result {
+    suspend fun send(to: String, text: String, retry: Boolean = true): Result {
         var last = Result(false, "SMS is not set up on the server")
-        for ((attempt, wait) in listOf(0L, 2_000L, 8_000L).withIndex()) {
+        for ((attempt, wait) in (if (retry) listOf(0L, 1_000L, 3_000L) else listOf(0L)).withIndex()) {
             if (wait > 0) kotlinx.coroutines.delay(wait)
             val (result, mayPass) = sendOnce(to, text)
             if (result.sent || !mayPass) return result
