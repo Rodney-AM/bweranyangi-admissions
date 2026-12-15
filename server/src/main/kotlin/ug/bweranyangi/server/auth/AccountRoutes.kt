@@ -61,6 +61,13 @@ fun Route.accountApi(auth: AuthService) {
                 call.respond(auth.login(body.username, body.password, call.source()))
             }
         }
+        // Second step for the Director of Studies: the authenticator code (or a recovery code)
+        post("/login/code") {
+            call.guard {
+                val body = call.receive<ug.bweranyangi.shared.account.TwoStepCodeRequest>()
+                call.respond(auth.loginCode(body.challenge, body.code, call.source()))
+            }
+        }
         get("/me") {
             val user = call.userOr401(auth) ?: return@get
             call.respond(auth.me(user, call.bearerToken().orEmpty()))

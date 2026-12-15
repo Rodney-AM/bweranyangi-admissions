@@ -36,6 +36,7 @@ class SmsService(private val config: AppConfig) {
         for ((attempt, wait) in (if (retry) listOf(0L, 1_000L, 3_000L) else listOf(0L)).withIndex()) {
             if (wait > 0) kotlinx.coroutines.delay(wait)
             val (result, mayPass) = sendOnce(to, text)
+            if (enabled) ug.bweranyangi.server.common.SmsHealth.record(result.sent, result.error)
             if (result.sent || !mayPass) return result
             last = result
             log.info("SMS to {} failed (attempt {} of 3): {}", to, attempt + 1, result.error)

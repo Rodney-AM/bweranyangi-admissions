@@ -34,6 +34,15 @@ data class AppConfig(
     val mailFrom: String? = null,
     /** BWERAS_FILES_IN_DB=true: keep a copy of uploaded files in the database (hosting whose disk is wiped on restart) */
     val filesInDb: Boolean = false,
+    /**
+     * BWERAS_ALERT_PHONES / BWERAS_ALERT_EMAILS: who is told when the server needs attention (disk filling up, the
+     * database not answering, many errors, SMS failing), comma-separated. Unset = the Director of Studies accounts'
+     * phone numbers.
+     */
+    val alertPhones: List<String> = emptyList(),
+    val alertEmails: List<String> = emptyList(),
+    /** BWERAS_RESET_TWO_STEP=username: clears that account's authenticator at start-up (lost phone and codes) */
+    val resetTwoStep: String? = null,
 ) {
     val emailEnabled: Boolean get() = !smtpHost.isNullOrBlank() && !smtpUser.isNullOrBlank() && !smtpPassword.isNullOrBlank()
     val usesEmbeddedDb: Boolean get() = databaseUrl.startsWith("jdbc:h2:")
@@ -79,6 +88,9 @@ data class AppConfig(
                 smtpPassword = env("SMTP_PASSWORD"),
                 mailFrom = env("MAIL_FROM"),
                 filesInDb = env("BWERAS_FILES_IN_DB")?.lowercase().let { it == "true" || it == "1" || it == "yes" },
+                alertPhones = env("BWERAS_ALERT_PHONES")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty(),
+                alertEmails = env("BWERAS_ALERT_EMAILS")?.split(',')?.map { it.trim() }?.filter { it.contains('@') }.orEmpty(),
+                resetTwoStep = env("BWERAS_RESET_TWO_STEP"),
             )
         }
     }

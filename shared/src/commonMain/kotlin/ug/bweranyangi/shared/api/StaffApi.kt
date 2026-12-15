@@ -66,6 +66,22 @@ class StaffApi(
             val body = response.body<LoginResponse>()
             return StaffApi(baseUrl, body.token, client) to body
         }
+
+        /** Second step (Director of Studies): the authenticator code, or a recovery code */
+        suspend fun loginCode(baseUrl: String, challenge: String, code: String): Pair<StaffApi, LoginResponse> {
+            val client = defaultClient()
+            val response = client.post(baseUrl.trimEnd('/') + "/api/v1/auth/login/code") {
+                contentType(ContentType.Application.Json)
+                setBody(ug.bweranyangi.shared.account.TwoStepCodeRequest(challenge, code.trim()))
+            }
+            if (!response.status.isSuccess()) {
+                val message = runCatching { response.body<ApiError>().message }.getOrNull()
+                client.close()
+                throw AuthException(message ?: "Sign-in failed")
+            }
+            val body = response.body<LoginResponse>()
+            return StaffApi(baseUrl, body.token, client) to body
+        }
     }
 
     private fun HttpRequestBuilder.auth() {

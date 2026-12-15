@@ -29,6 +29,8 @@ dependencies {
     implementation(libs.ktor.server.cors)
     implementation(libs.ktor.serialization.kotlinx.json)
     implementation(libs.kotlinx.html)
+    // QR code for setting up the Director of Studies' authenticator app (two-step sign-in)
+    implementation("com.google.zxing:core:3.5.3")
 
     // Admission lists: PDF (OpenPDF), Word and Excel (Apache POI)
     implementation("com.github.librepdf:openpdf:1.3.43")

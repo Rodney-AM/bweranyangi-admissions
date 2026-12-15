@@ -17,6 +17,7 @@ import ug.bweranyangi.server.AppConfig
 import ug.bweranyangi.server.auth.AuthService
 import ug.bweranyangi.server.auth.SignInSource
 import ug.bweranyangi.shared.account.AccessArea
+import ug.bweranyangi.shared.account.Role
 import io.ktor.server.plugins.origin
 import ug.bweranyangi.server.auth.bearerToken
 import ug.bweranyangi.server.auth.currentUser
@@ -99,6 +100,14 @@ fun Route.admissionsApi(service: AdmissionsService, followUp: FollowUpService, c
             val app = service.find(call.parameters["id"].orEmpty())
                 ?: return@get call.respond(HttpStatusCode.NotFound, ApiError("Application not found"))
             call.respond(app)
+        }
+
+        // Change history of one application, newest first
+        get("/{id}/history") {
+            if (!call.isStaff(config, auth)) return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val id = call.parameters["id"].orEmpty()
+            service.find(id) ?: return@get call.respond(HttpStatusCode.NotFound, ApiError("Application not found"))
+            call.respond(service.history(id))
         }
 
         // The uploaded result slip / report card. Signed-in staff, or a 30-minute link key (?t=…) so a browser tab can open it
@@ -261,6 +270,12 @@ fun Route.admissionsApi(service: AdmissionsService, followUp: FollowUpService, c
     }
 
     route("/api/v1/admission-settings") {
+        // Who changed the fees, deadlines, places and bank details, and when (Director of Studies)
+        get("/history") {
+            val user = call.staffUser(config, auth) ?: return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            if (user.role != Role.Admin) return@get call.respond(HttpStatusCode.Forbidden, ApiError("Only the Director of Studies can see the settings history"))
+            call.respond(service.history(ChangeHistory.SETTINGS))
+        }
         get {
             if (!call.isStaff(config, auth)) return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
             call.respond(settingsView(service.settings(), service, notifier, config))

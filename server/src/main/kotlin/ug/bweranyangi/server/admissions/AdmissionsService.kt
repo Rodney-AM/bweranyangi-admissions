@@ -564,6 +564,9 @@ class AdmissionsService(
         return repo.save(app.copy(commitmentFee = updated, updatedAt = now()))
     }
 
+    /** The change history of an application, or of the settings ([ChangeHistory.SETTINGS]), newest first */
+    fun history(subject: String): List<ug.bweranyangi.shared.model.HistoryEntry> = ChangeHistory.list(db, subject)
+
     /** The learner whose commitment fee was already recorded with this receipt number (spaces, dashes and case ignored) */
     fun receiptUsedBy(receipt: String, except: String? = null): Application? {
         val key = receiptKey(receipt).takeIf { it.isNotEmpty() } ?: return null
@@ -701,7 +704,15 @@ class AdmissionsService(
     private fun store(clean: AdmissionSettings) {
         val json = BwerasJson.encodeToString(AdmissionSettings.serializer(), clean)
         transaction(db) {
-            val exists = WebItemsTable.selectAll().where { WebItemsTable.id eq settingsId }.count() > 0
+            val before = WebItemsTable.selectAll().where { WebItemsTable.id eq settingsId }.firstOrNull()?.get(WebItemsTable.payload)
+            val exists = before != null
+            // Changes made by a person go in the change history (not the demo set-up at start-up)
+            ChangeHistory.Actor.current.get()?.let { who ->
+                ChangeHistory.record(
+                    ChangeHistory.SETTINGS, before?.let { BwerasJson.parseToJsonElement(it) }, BwerasJson.parseToJsonElement(json), who,
+                    first = "Settings saved",
+                )
+            }
             if (exists) {
                 WebItemsTable.update({ WebItemsTable.id eq settingsId }) { it[payload] = json; it[sortKey] = now() }
             } else {

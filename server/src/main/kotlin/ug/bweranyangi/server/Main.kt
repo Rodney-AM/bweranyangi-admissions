@@ -65,6 +65,7 @@ import ug.bweranyangi.server.web.portalApply
 import ug.bweranyangi.server.admissions.publicApi
 import ug.bweranyangi.server.admissions.PrintTokens
 import ug.bweranyangi.server.auth.AuthService
+import ug.bweranyangi.server.auth.currentUser
 import ug.bweranyangi.server.auth.accountApi
 import ug.bweranyangi.server.common.PublicLimits
 import ug.bweranyangi.server.common.clientIp
@@ -114,10 +115,27 @@ fun Application.bwerasModule(config: AppConfig) {
     val db = DatabaseFactory.init(config)
     ug.bweranyangi.server.db.FileMirror.init(db, config)
     val repo = ApplicationRepository(db)
-    val notifier = ParentNotifier(SmsService(config), EmailService(config), simulate = config.isDemo)
+    val smsService = SmsService(config)
+    val emailService = EmailService(config)
+    val notifier = ParentNotifier(smsService, emailService, simulate = config.isDemo)
     val admissions = AdmissionsService(repo, config, db, notifier)
     val followUp = ug.bweranyangi.server.admissions.FollowUpService(repo, admissions, notifier, db)
-    val auth = AuthService(db)
+    // The Director of Studies signs in with a code from an authenticator app too (live site; not the demo)
+    val auth = AuthService(db, twoStepFor = { it.role == Role.Admin && !config.isDemo })
+    config.resetTwoStep?.let { name ->
+        if (auth.resetTwoStep(name)) log.warn("Two-step sign-in cleared for {} (BWERAS_RESET_TWO_STEP): set it up again at the next sign-in, then remove the setting", name)
+    }
+    // Alerts when the server needs attention (disk, database, errors, SMS failing); see docs/ALERTS.md
+    ug.bweranyangi.server.common.ErrorCounter.install()
+    val health = ug.bweranyangi.server.common.HealthWatch(config, db, smsService, emailService, {
+        auth.list().filter { it.role == Role.Admin && it.active }.mapNotNull { it.phone }
+    })
+    launch {
+        while (true) {
+            kotlinx.coroutines.delay(10 * 60_000L)
+            runCatching { health.check() }.onFailure { log.warn("Health check failed", it) }
+        }
+    }
     PrintTokens.configure(config.signingKey, auth::byId)
     // Demo staff accounts (demo mode only - never on the live site)
     if (config.isDemo) {
@@ -143,13 +161,13 @@ fun Application.bwerasModule(config: AppConfig) {
                 val seq = repo.countAdmitted(app.entryClass) + 1
                 app.copy(admissionNumber = "BGS/${app.entryClass.name}/${ug.bweranyangi.shared.school.Admissions.INTAKE_YEAR}/" + seq.toString().padStart(3, '0'))
             } else app
-            repo.save(numbered)
+            repo.save(numbered, history = false)
         }
         if (missing.isNotEmpty()) log.info("Added {} demo applications", missing.size)
         // Full boarding: earlier sample learners marked as day scholars become boarders
         repo.list(ug.bweranyangi.shared.model.EntryClass.entries)
             .filter { it.id.startsWith("demo-") && it.residence != ug.bweranyangi.shared.model.Residence.Boarding }
-            .forEach { repo.save(it.copy(residence = ug.bweranyangi.shared.model.Residence.Boarding)) }
+            .forEach { repo.save(it.copy(residence = ug.bweranyangi.shared.model.Residence.Boarding), history = false) }
     }
     if (config.isDemo) {
         admissions.seedDemoSettings()
@@ -229,6 +247,14 @@ fun Application.bwerasModule(config: AppConfig) {
         status(HttpStatusCode.NotFound) { call, _ ->
             if (!call.request.local.uri.startsWith("/api/")) call.respondPage("Page not found", HttpStatusCode.NotFound) { notFoundPage() }
         }
+    }
+
+    // Change history: every change made through the API is recorded under the signed-in person's name
+    intercept(io.ktor.server.application.ApplicationCallPipeline.Call) {
+        val c = context
+        if (!c.request.local.uri.startsWith("/api/") || c.request.local.method == io.ktor.http.HttpMethod.Get) return@intercept proceed()
+        val who = c.currentUser(auth)?.let { "${it.fullName} (${it.username})" }
+        kotlinx.coroutines.withContext(ug.bweranyangi.server.admissions.ChangeHistory.Actor.element(who)) { proceed() }
     }
 
     routing {
@@ -426,7 +452,11 @@ fun Application.bwerasModule(config: AppConfig) {
         previewRoutes(auth)
         websiteAdminApi(auth, website)
 
-        get("/health") { call.respond(mapOf("status" to "ok")) }
+        // For an uptime monitor (UptimeRobot): 200 when all is well, 503 when the server needs attention
+        get("/health") {
+            val r = health.report()
+            call.respond(if (r.database) HttpStatusCode.OK else HttpStatusCode.ServiceUnavailable, r)
+        }
         desktopApp(config)
     }
 }
