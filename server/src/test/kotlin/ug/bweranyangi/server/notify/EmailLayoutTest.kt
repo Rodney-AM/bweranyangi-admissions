@@ -49,7 +49,9 @@ class EmailLayoutTest {
         )
         val dir = File("build/email-preview").apply { mkdirs() }
         emails.forEach { (key, e) ->
-            val html = EmailHtml.render(e, badgeSrc = null)
+            // The preview shows the badge from a data link; a sent email carries it inside the email (cid:school-badge)
+            val html = EmailHtml.render(e, badgeSrc = "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(EmailHtml.badge))
+            assertTrue("cid:${EmailHtml.BADGE_ID}" in EmailHtml.render(e), "badge in the sent email: $key")
             File(dir, "$key.html").writeText(html)
             File(dir, "$key.txt").writeText("Subject: ${e.subject}\n\n${e.text}")
             assertTrue("Yours faithfully," in html && "Yours faithfully," in e.text, key)
