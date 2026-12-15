@@ -99,7 +99,7 @@ class ParentNotifier(
                 val r = email.send(address, subject, emailText, EmailHtml.render(message), mapOf(EmailHtml.BADGE_ID to EmailHtml.badge))
                 out += ParentNotice(NoticeChannel.Email, kind, address, subject, now, by, r.sent, r.error)
             } else if (simulateEmail) {
-                DemoOutbox.add("email", address, app.guardian.fullName, subject, emailText, now, kind.label, app.id)
+                DemoOutbox.add("email", address, app.guardian.fullName, subject, emailText, now, kind.label, app.id, EmailHtml.render(message, badgeSrc = "/static/brand/email-badge.png"))
                 out += ParentNotice(NoticeChannel.Email, kind, address, subject, now, by, delivered = true, simulated = true)
             } else {
                 log.info("[Email not set up] {} for {} would go to {}: {}", kind, app.id, address, subject)
