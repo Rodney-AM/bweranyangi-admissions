@@ -1,5 +1,19 @@
 # Changelog - Website & Online Admissions edition
 
+## 2026-12-15 (2) - Professional emails, and every SMS in one SMS
+- Emails to parents are laid out like a school letter: a bold line naming the matter, "Dear <parent>,", tidy
+  paragraphs, lined-up detail tables, lists with bullets (what to bring), then "Yours faithfully," and the Admissions
+  Office signature with the postal address, telephone and email. Dates are written in full (15 January 2027).
+  Subjects follow one pattern, for example "Offer of admission to S.1 - NAMUKASA Gloria".
+- Text typed by the office (group messages, notes, instructions) is tidied for email: one space between words, a
+  capital at the start, days and months with capitals, and a full stop at the end.
+- Every outgoing SMS fits in ONE SMS: at most 160 characters of the standard SMS alphabet (curly quotes and long
+  dashes, which would double the cost, are replaced). Each message has wordings from the fullest to the shortest;
+  a long name is shortened to the first two names before any detail is left out. A last check before sending cuts
+  anything still too long.
+- Group messages: the counter shows the length with a long name; a message too long for one SMS cannot be sent by
+  SMS (send it shorter, or by email only).
+
 ## 2026-12-15 - After the decision: reminders, waiting list, reporting day, interviews, messages, report, sorting
 - Commitment fee reminders: parents who have not paid get an SMS a few days before the deadline (3 by default) and
   on the day, between 8 am and 7 pm, at most one of each. "Send due reminders now" on the fee lists. Set in

@@ -53,8 +53,9 @@ object EmailHtml {
         append("<tr><td style=\"height:5px;background:$NAVY;font-size:0;line-height:0;\">&nbsp;</td></tr>")
         append("<tr><td style=\"height:3px;background:$CRIMSON;font-size:0;line-height:0;\">&nbsp;</td></tr>")
 
-        // Body
+        // Body: the matter in bold, then the letter
         append("<tr><td style=\"padding:28px 28px 8px 28px;\">")
+        append("<div style=\"${FONT}color:$NAVY;font-size:17px;font-weight:bold;line-height:24px;margin:0 0 18px 0;\">").append(para(email.title)).append("</div>")
         block(para(email.greeting), bottom = 16)
         email.parts.forEach { part ->
             when (part) {
@@ -64,6 +65,7 @@ object EmailHtml {
                         para(part.text) + "</div>",
                 )
                 is EmailPart.Details -> details(part.rows)
+                is EmailPart.Bullets -> bullets(part.items)
                 is EmailPart.Note -> append(
                     "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:0 0 18px 0;\"><tr>" +
                         "<td style=\"background:#FDF2F4;border-left:4px solid $CRIMSON;padding:12px 16px;${FONT}color:$CRIMSON;font-size:15px;line-height:23px;\">" +
@@ -80,13 +82,21 @@ object EmailHtml {
         }
         append("</td></tr>")
 
-        // Sign-off
-        append("<tr><td style=\"padding:4px 28px 26px 28px;border-top:1px solid $LINE;\">")
-        append("<div style=\"${FONT}color:$INK;font-size:15px;line-height:23px;padding-top:18px;\">")
-        append("<strong>").append(esc(ParentEmail.SIGN_OFF[0])).append("</strong><br>").append(esc(ParentEmail.SIGN_OFF[1])).append("<br>")
-        append("<span style=\"color:$SOFT;\">Tel ").append(esc(School.PHONE)).append("</span><br>")
-        append("<a href=\"mailto:${esc(School.EMAIL)}\" style=\"color:$NAVY;\">").append(esc(School.EMAIL)).append("</a>")
+        // Sign-off, as in a school letter
+        append("<tr><td style=\"padding:4px 28px 26px 28px;\">")
+        append("<div style=\"${FONT}color:$INK;font-size:15px;line-height:23px;margin:0 0 14px 0;\">").append(esc(ParentEmail.CLOSING)).append("</div>")
+        append("<div style=\"${FONT}color:$INK;font-size:15px;line-height:23px;\">")
+        append("<strong>").append(esc(ParentEmail.SIGN_OFF[0])).append("</strong><br>")
+        append(esc(School.NAME)).append("<br>")
+        append("<span style=\"color:$SOFT;\">").append(esc(School.POSTAL)).append("<br>")
+        append("Tel: ").append(esc(School.PHONE)).append("<br>")
+        append("Email: </span><a href=\"mailto:${esc(School.EMAIL)}\" style=\"color:$NAVY;\">").append(esc(School.EMAIL)).append("</a>")
         append("</div></td></tr>")
+        // Footer
+        append("<tr><td style=\"padding:14px 28px;background:$PAGE;border-top:1px solid $LINE;${FONT}color:$SOFT;font-size:12px;line-height:18px;\" align=\"center\">")
+        append("This message was sent by the Admissions Office of ").append(esc(School.NAME)).append(". ")
+        append("For any questions, please call ").append(esc(School.PHONE)).append(" or reply to this email.")
+        append("</td></tr>")
 
         append("</table></td></tr></table></body></html>")
     }
@@ -94,6 +104,18 @@ object EmailHtml {
     private fun StringBuilder.block(html: String, bold: Boolean = false, bottom: Int = 18) {
         append("<div style=\"${FONT}color:$INK;font-size:15px;line-height:23px;margin:0 0 ${bottom}px 0;${if (bold) "font-weight:bold;" else ""}\">")
         append(html).append("</div>")
+    }
+
+    /** A list with bullets that stay lined up when an item runs onto two lines */
+    private fun StringBuilder.bullets(items: List<String>) {
+        append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:0 0 18px 0;\">")
+        items.forEach { item ->
+            append("<tr>")
+            append("<td width=\"22\" style=\"${FONT}color:$CRIMSON;font-size:15px;line-height:23px;vertical-align:top;padding:0 0 6px 4px;\">&#8226;</td>")
+            append("<td style=\"${FONT}color:$INK;font-size:15px;line-height:23px;vertical-align:top;padding:0 0 6px 0;\">").append(para(item)).append("</td>")
+            append("</tr>")
+        }
+        append("</table>")
     }
 
     /** Label / value rows in two columns that line up in every mail app */

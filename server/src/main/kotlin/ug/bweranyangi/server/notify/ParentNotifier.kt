@@ -74,6 +74,10 @@ class ParentNotifier(
         app: Application, kind: NoticeKind, smsText: String, message: ug.bweranyangi.shared.model.ParentEmail, by: String?,
         useSms: Boolean = true, useEmail: Boolean = true,
     ): List<ParentNotice> {
+        // Every SMS is one SMS (160 characters); the messages are written to fit, this is the last check
+        val smsIn = smsText
+        @Suppress("NAME_SHADOWING") val smsText = ug.bweranyangi.shared.model.Sms.limit(smsIn)
+        if (smsText != ug.bweranyangi.shared.model.Sms.clean(smsIn)) log.warn("{} SMS for {} was cut to one SMS", kind, app.id)
         val subject = message.subject
         val emailText = message.text
         val now = Instant.now().toString()

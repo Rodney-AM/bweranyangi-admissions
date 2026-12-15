@@ -172,13 +172,17 @@ data class GroupMessageRequest(
 data class GroupMessagePreview(
     val recipients: Int,
     val withEmail: Int,
-    /** SMS pages for the longest message (a page is 160 characters, or 153 when the message needs several) */
+    /** SMS pages for the longest message: 1 when every message fits in one SMS (160 characters) */
     val smsPages: Int,
     val estimatedCostUgx: Long,
     /** First names of the group, alphabetical (at most 12) */
     val sample: List<String>,
     /** The first message as it will be sent */
     val example: String,
+    /** Characters in the longest SMS of the group (with the longest name) */
+    val longest: Int = 0,
+    /** Learners whose SMS would be longer than one SMS (at most 12): shorten the message before sending */
+    val tooLong: List<String> = emptyList(),
 )
 
 @Serializable
@@ -203,12 +207,14 @@ object SmsPages {
         else -> (text.length + 152) / 153
     }
 
-    /** Fills {name}, {ref}, {adm} and {class} for one application */
-    fun fill(text: String, app: Application): String = text
-        .replace("{name}", app.learner.fullName.trim())
-        .replace("{ref}", app.id)
-        .replace("{adm}", app.admissionNumber ?: app.id)
-        .replace("{class}", app.entryClass.label)
+    /** Fills {name}, {ref}, {adm} and {class} for one application, in the SMS alphabet */
+    fun fill(text: String, app: Application): String = Sms.clean(
+        text
+            .replace("{name}", app.learner.fullName.trim())
+            .replace("{ref}", app.id)
+            .replace("{adm}", app.admissionNumber ?: app.id)
+            .replace("{class}", app.entryClass.label),
+    )
 }
 
 // ---------------------------------------------------------------- admissions report
@@ -253,123 +259,181 @@ data class AdmissionsReport(
 
 object FollowUpMessages {
     private val S = ug.bweranyangi.shared.school.School
-    private fun name(app: Application) = app.learner.fullName.trim()
+    private val P = Sms.SIGN
+    private fun name(app: Application) = app.learner.fullName.trim().replace(Regex("\\s+"), " ")
     private fun date(iso: String) = ParentMessages.prettyDate(iso)
+    private fun longDate(iso: String) = ParentMessages.longDate(iso)
+    private fun greeting(app: Application) = ParentEmail.greeting(app.guardian.fullName)
 
-    // Commitment fee reminder: [today] true on the deadline itself
+    // ---------------------------------------------------------------- commitment fee reminder ([today]: the deadline itself)
+
     fun feeReminderSms(app: Application, s: AdmissionSettings, trackUrl: String, today: Boolean): String {
         val fee = app.commitmentFee
         val amount = fee?.takeIf { it.amountUgx > 0 }?.let { ParentMessages.ugx(it.amountUgx) } ?: "the commitment fee"
         val due = fee?.let { date(it.dueDate) }.orEmpty()
-        val bank = if (s.accountNumber.isNotBlank()) " at ${s.bankName}, acc ${s.accountNumber}" else ""
-        val text = (if (today) "${S.SHORT_NAME}: TODAY is the last day to pay $amount" else "${S.SHORT_NAME}: Reminder: please pay $amount by $due") +
-            " for ${name(app)} (${app.entryClass.label}$bank) and bring the bank receipt to school. " +
-            "Unpaid places may be offered to others. Ref ${app.id} Tel ${S.PHONE}"
-        return if (text.length <= ParentMessages.TWO_SMS_PAGES) text else text.replace(bank, "") + " Details: $trackUrl"
+        val c = app.entryClass.label
+        val bank = ParentMessages.bankShort(s)
+        return ParentMessages.fitSms(app) { n ->
+            val start = if (today) "$P TODAY is the last day to pay $amount for $n ($c)" else "$P Reminder: please pay $amount for $n ($c) by $due"
+            listOf(
+                "$start$bank. Unpaid places may be offered to other applicants.",
+                "$start$bank, or the place may be released.",
+                "$start$bank.",
+                "$start, or the place may be released. Tel ${S.PHONE}.",
+                "$start. Tel ${S.PHONE}.",
+            )
+        }
     }
 
     fun feeReminderEmail(app: Application, s: AdmissionSettings, trackUrl: String, today: Boolean): ParentEmail {
         val fee = app.commitmentFee
         return ParentEmail(
-            subject = (if (today) "Today is the deadline: " else "Reminder: ") + "commitment fee for ${name(app)} (${app.entryClass.label})",
-            greeting = "Dear ${app.guardian.fullName.trim()},",
+            subject = (if (today) "Commitment fee due today" else "Reminder: commitment fee") + " - ${name(app)} (${app.entryClass.label})",
+            title = "Commitment fee for ${name(app)}, ${app.entryClass.label}",
+            greeting = greeting(app),
             parts = listOfNotNull(
                 EmailPart.Paragraph(
                     if (today) "Today is the last day to pay the commitment fee that confirms the place of ${name(app)} in ${app.entryClass.label}."
-                    else "This is a reminder that the commitment fee for ${name(app)} (${app.entryClass.label}) is due by ${fee?.let { date(it.dueDate) }.orEmpty()}.",
+                    else "This is a kind reminder that the commitment fee for ${name(app)} (${app.entryClass.label}) is due by ${fee?.let { longDate(it.dueDate) }.orEmpty()}.",
                     strong = true,
                 ),
                 EmailPart.Details(buildList {
                     add("Amount" to (fee?.takeIf { it.amountUgx > 0 }?.let { ParentMessages.ugx(it.amountUgx) } ?: "Please ask the school office"))
-                    fee?.let { add("Pay by" to date(it.dueDate)) }
+                    fee?.let { add("Pay by" to longDate(it.dueDate)) }
                     if (s.accountNumber.isNotBlank()) {
-                        add("Bank" to s.bankName); add("Account name" to s.accountName); add("Account number" to s.accountNumber)
+                        add("Bank" to s.bankName)
+                        add("Account name" to s.accountName)
+                        add("Account number" to s.accountNumber)
                     }
                     add("Reference number" to app.id)
                 }),
-                EmailPart.Paragraph("Bring the bank receipt to the school to collect the admission form."),
+                EmailPart.Paragraph("Once you have paid, please bring the bank receipt to the school to collect the admission form. If you have already paid, kindly disregard this reminder."),
                 EmailPart.Note("If the commitment fee is not paid by the deadline, the place may be offered to another applicant."),
                 EmailPart.Link("Track the application", trackUrl),
             ),
         )
     }
 
-    // Place confirmed (fee received), with the reporting date
-    fun confirmedSms(app: Application, r: ReportingInfo, trackUrl: String): String =
-        "${S.SHORT_NAME}: Commitment fee received for ${name(app)} (${app.entryClass.label}). Her place is CONFIRMED. " +
-            (if (r.date.isNotBlank()) "Reporting: ${date(r.date)}, ${r.time}. " else "We will tell you the reporting date. ") +
-            "What to bring: $trackUrl Ref ${app.id} Tel ${S.PHONE}"
+    // ---------------------------------------------------------------- place confirmed (fee received), with the reporting date
+
+    fun confirmedSms(app: Application, r: ReportingInfo, trackUrl: String): String {
+        val c = app.entryClass.label
+        return ParentMessages.fitSms(app) { n ->
+            if (r.date.isNotBlank()) listOf(
+                "$P The commitment fee for $n has been received and her $c place is CONFIRMED. Reporting: ${date(r.date)}, ${r.time}.",
+                "$P Fee received. The $c place of $n is CONFIRMED. Reporting: ${date(r.date)}, ${r.time}.",
+                "$P Fee received. The $c place of $n is CONFIRMED. Reporting: ${date(r.date)}.",
+            ) else listOf(
+                "$P The commitment fee for $n has been received and her $c place is CONFIRMED. We will send you the reporting date.",
+                "$P Fee received. The $c place of $n is CONFIRMED. We will send you the reporting date.",
+                "$P Fee received. The $c place of $n is CONFIRMED.",
+            )
+        }
+    }
 
     fun confirmedEmail(app: Application, r: ReportingInfo, trackUrl: String): ParentEmail = ParentEmail(
-        subject = "Place confirmed: ${name(app)} (${app.entryClass.label})",
-        greeting = "Dear ${app.guardian.fullName.trim()},",
+        subject = "Place confirmed - ${name(app)} (${app.entryClass.label})",
+        title = "Confirmation of admission to ${app.entryClass.label}: ${name(app)}",
+        greeting = greeting(app),
         parts = listOfNotNull(
-            EmailPart.Paragraph("We have received the commitment fee for ${name(app)}. Her place in ${app.entryClass.label} at ${S.NAME} is confirmed.", strong = true),
+            EmailPart.Paragraph("We acknowledge receipt of the commitment fee for ${name(app)}. Her place in ${app.entryClass.label} at ${S.NAME} is now confirmed.", strong = true),
             EmailPart.Details(listOfNotNull(
                 app.admissionNumber?.let { "Admission number" to it },
-                "Reporting date" to (if (r.date.isNotBlank()) date(r.date) else "To be announced"),
+                "Reporting date" to (if (r.date.isNotBlank()) longDate(r.date) else "To be communicated"),
                 "Reporting time" to r.time,
+                "Reference number" to app.id,
             )),
-            if (r.whatToBring.isNotEmpty()) EmailPart.Heading("What to bring") else null,
-            if (r.whatToBring.isNotEmpty()) EmailPart.Paragraph(r.whatToBring.joinToString("\n") { "- $it" }) else null,
+            if (r.whatToBring.isNotEmpty()) EmailPart.Heading("What to bring on the reporting day") else null,
+            if (r.whatToBring.isNotEmpty()) EmailPart.Bullets(r.whatToBring.map { ParentEmail.tidy(it).removeSuffix(".") }) else null,
+            EmailPart.Paragraph("We look forward to welcoming her to ${S.NAME}."),
             EmailPart.Link("Track the application", trackUrl),
         ),
     )
 
-    // Place released
-    fun releasedSms(app: Application, reason: ReleaseReason): String =
-        "${S.SHORT_NAME}: " + when (reason) {
-            ReleaseReason.FeeNotPaid -> "As the commitment fee for ${name(app)} (${app.entryClass.label}) was not received by the deadline, her place has been released."
-            ReleaseReason.Withdrawn -> "As you asked, the ${app.entryClass.label} place for ${name(app)} has been released."
-            ReleaseReason.Other -> "The ${app.entryClass.label} place for ${name(app)} has been released."
-        } + " If you have paid, please bring the bank receipt to the school at once. Ref ${app.id} Tel ${S.PHONE}"
+    // ---------------------------------------------------------------- place released
+
+    fun releasedSms(app: Application, reason: ReleaseReason): String {
+        val c = app.entryClass.label
+        return ParentMessages.fitSms(app) { n ->
+            when (reason) {
+                ReleaseReason.FeeNotPaid -> listOf(
+                    "$P The commitment fee for $n ($c) was not received by the deadline, so her place has been released. If you have paid, please call ${S.PHONE}.",
+                    "$P The fee for $n ($c) was not received by the deadline, so her place has been released. If you have paid, call ${S.PHONE}.",
+                    "$P The fee for $n ($c) was not received by the deadline, so her place has been released. Tel ${S.PHONE}.",
+                )
+                ReleaseReason.Withdrawn -> listOf(
+                    "$P As you requested, the $c place of $n has been released. For any questions, please call ${S.PHONE}.",
+                    "$P As you requested, the $c place of $n has been released. Tel ${S.PHONE}.",
+                )
+                ReleaseReason.Other -> listOf(
+                    "$P The $c place of $n has been released. For any questions, please call ${S.PHONE}.",
+                    "$P The $c place of $n has been released. Tel ${S.PHONE}.",
+                )
+            }
+        }
+    }
 
     fun releasedEmail(app: Application, reason: ReleaseReason): ParentEmail = ParentEmail(
-        subject = "Place released: ${name(app)} (${app.entryClass.label})",
-        greeting = "Dear ${app.guardian.fullName.trim()},",
+        subject = "Place released - ${name(app)} (${app.entryClass.label})",
+        title = "Admission to ${app.entryClass.label}: ${name(app)}",
+        greeting = greeting(app),
         parts = listOf(
             EmailPart.Paragraph(
                 when (reason) {
-                    ReleaseReason.FeeNotPaid -> "We did not receive the commitment fee for ${name(app)} by the deadline, so her place in ${app.entryClass.label} has been released and may be offered to another applicant."
-                    ReleaseReason.Withdrawn -> "As you asked, the place of ${name(app)} in ${app.entryClass.label} has been released."
-                    ReleaseReason.Other -> "The place of ${name(app)} in ${app.entryClass.label} has been released."
+                    ReleaseReason.FeeNotPaid -> "We regret to inform you that the commitment fee for ${name(app)} was not received by the deadline. Her place in ${app.entryClass.label} has therefore been released and may be offered to another applicant."
+                    ReleaseReason.Withdrawn -> "As you requested, the place of ${name(app)} in ${app.entryClass.label} has been released."
+                    ReleaseReason.Other -> "This is to inform you that the place of ${name(app)} in ${app.entryClass.label} has been released."
                 },
             ),
-            EmailPart.Paragraph("If you have already paid, please bring the bank receipt to the school as soon as possible, or call ${S.PHONE}."),
+            EmailPart.Paragraph("If you have already paid, please bring the bank receipt to the school as soon as possible, or call the school office on ${S.PHONE}."),
             EmailPart.Details(listOf("Reference number" to app.id)),
         ),
     )
 
-    // Interview or placement test
+    // ---------------------------------------------------------------- interview or placement test
+
+    private fun what(kind: InterviewKind) = when (kind) {
+        InterviewKind.Interview -> "an interview"
+        InterviewKind.Test -> "a placement test"
+        InterviewKind.Both -> "an interview and placement test"
+    }
+
     fun interviewSms(app: Application, i: Interview): String {
-        val what = when (i.kind) {
-            InterviewKind.Interview -> "an interview"
-            InterviewKind.Test -> "a placement test"
-            InterviewKind.Both -> "an interview and placement test"
+        val c = app.entryClass.label
+        val w = what(i.kind)
+        val note = ParentEmail.tidy(i.note)
+        return ParentMessages.fitSms(app) { n ->
+            val start = "$P $n ($c) is invited for $w on ${date(i.date)} at ${i.time}"
+            listOfNotNull(
+                note.takeIf { it.isNotEmpty() }?.let { "$start, ${i.place}. $it" },
+                "$start, ${i.place}. If she cannot attend, please call ${S.PHONE}.",
+                "$start, ${i.place}.",
+                "$start. Tel ${S.PHONE}.",
+            )
         }
-        val text = "${S.SHORT_NAME}: ${name(app)} (${app.entryClass.label}) is invited for $what on ${date(i.date)} at ${i.time}, ${i.place}. " +
-            i.note.trim().let { if (it.isEmpty()) "" else "$it " } + "Ref ${app.id} Tel ${S.PHONE}"
-        return if (text.length <= ParentMessages.TWO_SMS_PAGES) text
-        else "${S.SHORT_NAME}: ${name(app)} (${app.entryClass.label}) is invited for $what on ${date(i.date)} at ${i.time}, ${i.place}. Ref ${app.id} Tel ${S.PHONE}"
     }
 
     fun interviewEmail(app: Application, i: Interview, trackUrl: String): ParentEmail = ParentEmail(
-        subject = "${i.kind.label}: ${name(app)} (${app.entryClass.label}) on ${date(i.date)}",
-        greeting = "Dear ${app.guardian.fullName.trim()},",
+        subject = "Invitation for ${what(i.kind).substringAfter(' ')} on ${date(i.date)} - ${name(app)} (${app.entryClass.label})",
+        title = "Invitation for ${what(i.kind).substringAfter(' ')}: ${name(app)}, ${app.entryClass.label}",
+        greeting = greeting(app),
         parts = listOfNotNull(
-            EmailPart.Paragraph("${name(app)} is invited for ${i.kind.label.lowercase()} for a place in ${app.entryClass.label} at ${S.NAME}.", strong = true),
-            EmailPart.Details(listOf("Date" to date(i.date), "Time" to i.time, "Place" to i.place, "Reference number" to app.id)),
-            i.note.trim().takeIf { it.isNotEmpty() }?.let { EmailPart.Paragraph(it) },
-            EmailPart.Paragraph("If she cannot come on this day, please call the school on ${S.PHONE}."),
+            EmailPart.Paragraph("${name(app)} is invited for ${what(i.kind)} for a place in ${app.entryClass.label} at ${S.NAME}.", strong = true),
+            EmailPart.Details(listOf("Date" to longDate(i.date), "Time" to i.time, "Venue" to i.place, "Reference number" to app.id)),
+            ParentEmail.tidy(i.note).takeIf { it.isNotEmpty() }?.let { EmailPart.Paragraph(it) },
+            EmailPart.Paragraph("If she is unable to attend on this day, please call the school office on ${S.PHONE} to arrange another date."),
             EmailPart.Link("Track the application", trackUrl),
         ),
     )
 
-    // A message to a group
+    // ---------------------------------------------------------------- a message to a group
+
     fun groupEmail(app: Application, text: String): ParentEmail = ParentEmail(
-        subject = "Message from ${S.SHORT_NAME} about ${name(app)} (${app.entryClass.label})",
-        greeting = "Dear ${app.guardian.fullName.trim()},",
-        parts = listOf(EmailPart.Paragraph(text), EmailPart.Details(listOf("Reference number" to app.id))),
+        subject = "Message from ${S.SHORT_NAME} - ${name(app)} (${app.entryClass.label})",
+        title = "${name(app)}, ${app.entryClass.label}",
+        greeting = greeting(app),
+        parts = ParentEmail.tidy(text).split(Regex("\\n{1,}")).filter { it.isNotBlank() }.map { EmailPart.Paragraph(it.trim()) } +
+            EmailPart.Details(listOf("Reference number" to app.id)),
     )
 }
 

@@ -93,7 +93,7 @@ import ug.bweranyangi.shared.model.ParentMessages
 import ug.bweranyangi.shared.model.ReleaseOverdueRequest
 import ug.bweranyangi.shared.model.ReleaseReason
 import ug.bweranyangi.shared.model.ReleaseRequest
-import ug.bweranyangi.shared.model.SmsPages
+import ug.bweranyangi.shared.model.Sms
 import ug.bweranyangi.shared.model.WaitingListView
 
 // ============================================================================
@@ -504,7 +504,9 @@ fun GroupMessagesTab(api: BwerasApi, group: ApplicantGroup, isAdmin: Boolean, sm
     val request = GroupMessageRequest(if (allClasses) null else group.entryClass.label, audience, text.trim(), sms, email)
     // A changed choice needs a new check
     LaunchedEffect(request) { preview = null }
-    val pages = SmsPages.count(text.trim().replace("{name}", "NAMUKASA Gloria Ainembabazi").replace("{ref}", "s1-2027-ab12cd34").replace("{adm}", "BGS/S1/2027/123"))
+    // Length with a long name filled in: every SMS must fit in one SMS (160 characters)
+    val used = Sms.length(Sms.clean(text.replace("{name}", "TUMWESIGYE Gloria Ainembabazi").replace("{ref}", "s1-2027-ab12cd34").replace("{adm}", "BGS/S1/2027/123").replace("{class}", "S.1")))
+    val overSms = sms && used > Sms.LIMIT
 
     SectionCard(
         title = "Message a group of parents",
@@ -519,9 +521,16 @@ fun GroupMessagesTab(api: BwerasApi, group: ApplicantGroup, isAdmin: Boolean, sm
             GroupAudience.entries.forEach { a -> Chip(a.label, a == audience) { audience = a } }
         }
         FormField(
-            "Message", text, { text = it.take(612) }, null, singleLine = false,
-            hint = "${text.trim().length} characters, about $pages SMS page${if (pages == 1) "" else "s"} each. {name} = the learner's name, {ref} = the reference, {adm} = the admission number.",
+            "Message", text, { text = it.take(1000) }, null, singleLine = false,
+            hint = (if (sms) "$used of ${Sms.LIMIT} characters with a long name (one SMS). " else "") +
+                "{name} = the learner's name, {ref} = the reference, {adm} = the admission number.",
         )
+        if (overSms) {
+            Text(
+                "Too long for one SMS: shorten the message by about ${used - Sms.LIMIT} characters, or send it by email only.",
+                color = Brand.Err, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(sms, { sms = it }); Text("SMS", fontSize = 13.sp) }
             Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(email, { email = it }); Text("Email (free)", fontSize = 13.sp) }
@@ -531,7 +540,7 @@ fun GroupMessagesTab(api: BwerasApi, group: ApplicantGroup, isAdmin: Boolean, sm
                 scope.launch { try { preview = api.previewGroupMessage(request) } catch (e: Throwable) { onError(friendlyError(e)) } }
             }) { Text("Check the group", color = Brand.Navy900) }
             if (isAdmin) Button(
-                shape = Ws.Btn, enabled = preview != null && preview!!.recipients > 0 && !sending,
+                shape = Ws.Btn, enabled = preview != null && preview!!.recipients > 0 && !sending && !(sms && preview!!.tooLong.isNotEmpty()),
                 onClick = { confirm = true }, colors = ButtonDefaults.buttonColors(containerColor = Brand.Fill, contentColor = Color.White),
             ) { Text(if (sending) "Sending…" else "Send to ${preview?.recipients ?: 0} parent(s)") }
         }
@@ -539,9 +548,15 @@ fun GroupMessagesTab(api: BwerasApi, group: ApplicantGroup, isAdmin: Boolean, sm
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Brand.Navy50).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     "${p.recipients} parent(s), ${p.withEmail} with an email address. " +
-                        if (sms) "SMS: up to ${p.smsPages} page(s) each, about ${formatUgx(p.estimatedCostUgx)} in all at ${formatUgx(smsCostUgx)} a page." else "Email only: no SMS cost.",
+                        if (sms) "One SMS each (longest ${p.longest} of ${Sms.LIMIT} characters), about ${formatUgx(p.estimatedCostUgx)} in all at ${formatUgx(smsCostUgx)} an SMS." else "Email only: no SMS cost.",
                     color = Brand.Navy900, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 )
+                if (sms && p.tooLong.isNotEmpty()) {
+                    Text(
+                        "Too long for one SMS for: " + p.tooLong.joinToString(", ") + ". Shorten the message before sending.",
+                        color = Brand.Err, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    )
+                }
                 if (p.sample.isNotEmpty()) Text("Including: " + p.sample.joinToString(", ") + if (p.recipients > p.sample.size) " and ${p.recipients - p.sample.size} more" else "", color = Ws.Soft, fontSize = 12.sp)
                 Text("Example: ${p.example}", color = Brand.Navy900, fontSize = 12.sp)
             }

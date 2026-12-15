@@ -47,6 +47,7 @@ import ug.bweranyangi.shared.model.ReleaseResult
 import ug.bweranyangi.shared.model.ReleasedPlace
 import ug.bweranyangi.shared.model.ReportClassRow
 import ug.bweranyangi.shared.model.SmsPages
+import ug.bweranyangi.shared.model.Sms
 import ug.bweranyangi.shared.model.WaitingListView
 import ug.bweranyangi.shared.school.Admissions
 
@@ -311,15 +312,19 @@ class FollowUpService(
     fun previewGroup(r: GroupMessageRequest): GroupMessagePreview {
         val text = r.text.trim()
         val to = recipients(r.classLabel, r.audience)
-        val pages = to.maxOfOrNull { SmsPages.count(SmsPages.fill(text, it)) } ?: SmsPages.count(text)
-        val totalPages = if (r.sms) to.sumOf { SmsPages.count(SmsPages.fill(text, it)) } else 0
+        val filled = to.map { it to SmsPages.fill(text, it) }
+        val longest = filled.maxOfOrNull { Sms.length(it.second) } ?: Sms.length(Sms.clean(text))
+        val pages = filled.maxOfOrNull { SmsPages.count(it.second) } ?: SmsPages.count(text)
+        val totalPages = if (r.sms) filled.sumOf { SmsPages.count(it.second) } else 0
         return GroupMessagePreview(
             recipients = to.size,
             withEmail = to.count { it.guardian.email?.contains('@') == true },
             smsPages = pages,
             estimatedCostUgx = totalPages * service.settings().smsCostUgx,
             sample = to.take(12).map { it.learner.fullName },
-            example = to.firstOrNull()?.let { SmsPages.fill(text, it) } ?: text,
+            example = to.firstOrNull()?.let { SmsPages.fill(text, it) } ?: Sms.clean(text),
+            longest = longest,
+            tooLong = filled.filter { Sms.length(it.second) > Sms.LIMIT }.take(12).map { it.first.learner.fullName },
         )
     }
 
@@ -328,11 +333,20 @@ class FollowUpService(
         if (by.role != Role.Admin) throw ForbiddenException("Only the Director of Studies can send a message to a group")
         val text = r.text.trim()
         if (text.length < 10) throw BadRequestException("Write the message (at least 10 characters)")
-        if (text.length > 612) throw BadRequestException("The message is too long: keep it to 612 characters (4 SMS pages)")
         if (!r.sms && !r.email) throw BadRequestException("Choose SMS, email or both")
+        if (text.length > 1000) throw BadRequestException("The message is too long: keep it to 1,000 characters")
         if (!notifier.anyEnabled) throw BadRequestException("SMS and email are not set up on the server yet")
         val to = recipients(r.classLabel, r.audience)
         if (to.isEmpty()) throw BadRequestException("Nobody is in this group")
+        if (r.sms) {
+            val over = to.map { it to Sms.length(SmsPages.fill(text, it)) }.filter { it.second > Sms.LIMIT }
+            if (over.isNotEmpty()) {
+                throw BadRequestException(
+                    "Every SMS must fit in one SMS (${Sms.LIMIT} characters). With the longest name the message is ${over.maxOf { it.second }} characters " +
+                        "(for ${over.size} learner${if (over.size == 1) "" else "s"}). Please shorten it, or send it by email only.",
+                )
+            }
+        }
         val gate = Semaphore(8)
         val results = coroutineScope {
             to.map { a ->
