@@ -46,6 +46,19 @@ class EmailService(private val config: AppConfig) {
     /** [images]: pictures carried inside the email, by content id (the HTML shows them with "cid:<id>") */
     suspend fun send(to: String, subject: String, body: String, html: String? = null, images: Map<String, ByteArray> = emptyMap()): SmsService.Result {
         if (!enabled) return SmsService.Result(false, "Email is not set up on the server")
+        // A failure that may pass (mail server unreachable or busy) is tried again twice, after 3 and 10 seconds
+        var last = SmsService.Result(false, "The email could not be sent")
+        for ((attempt, wait) in listOf(0L, 3_000L, 10_000L).withIndex()) {
+            if (wait > 0) kotlinx.coroutines.delay(wait)
+            val (result, mayPass) = sendOnce(to, subject, body, html, images)
+            if (result.sent || !mayPass) return result
+            last = result
+            log.info("Email to {} failed (attempt {} of 3): {}", to, attempt + 1, result.error)
+        }
+        return last
+    }
+
+    private suspend fun sendOnce(to: String, subject: String, body: String, html: String?, images: Map<String, ByteArray>): Pair<SmsService.Result, Boolean> {
         return withContext(Dispatchers.IO) {
             try {
                 val message = MimeMessage(session).apply {
@@ -54,10 +67,13 @@ class EmailService(private val config: AppConfig) {
                     fill(this, subject, body, html, images)
                 }
                 Transport.send(message)
-                SmsService.Result(true, null)
+                SmsService.Result(true, null) to false
             } catch (e: Exception) {
                 log.warn("Email to {} failed: {}", to, e.message)
-                SmsService.Result(false, "The email could not be sent (${e.javaClass.simpleName})")
+                // A wrong address will not get better by trying again
+                val badAddress = e is jakarta.mail.internet.AddressException ||
+                    (e is jakarta.mail.SendFailedException && !e.invalidAddresses.isNullOrEmpty())
+                SmsService.Result(false, "The email could not be sent (${e.javaClass.simpleName})") to !badAddress
             }
         }
     }

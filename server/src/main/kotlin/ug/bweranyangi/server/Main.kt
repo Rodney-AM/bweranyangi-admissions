@@ -174,6 +174,7 @@ fun Application.bwerasModule(config: AppConfig) {
         while (true) {
             kotlinx.coroutines.delay(5 * 60_000L)
             runCatching { followUp.sendFeeReminders() }.onFailure { log.warn("Fee reminders failed", it) }
+            runCatching { followUp.retryFailedSms() }.onFailure { log.warn("SMS retries failed", it) }
             kotlinx.coroutines.delay(55 * 60_000L)
         }
     }

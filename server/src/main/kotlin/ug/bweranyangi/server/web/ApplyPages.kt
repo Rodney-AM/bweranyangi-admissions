@@ -126,6 +126,8 @@ fun FlowContent.applicationFormPage(cls: EntryClass, state: FormState) {
             }
 
             form(action = "/basic/apply/${cls.slug}", method = FormMethod.post, encType = FormEncType.multipartFormData, classes = "form-body") {
+                // site.js keeps what the parent types on this device until the application is sent
+                attributes["data-draft"] = cls.slug
                 attributes["novalidate"] = "novalidate"
 
                 // ---------------- Learner ----------------

@@ -66,3 +66,49 @@
   if(f){[].slice.call(f.querySelectorAll('button[type=submit]')).forEach(function(b){b.disabled=low.length>0;});}}
   s.forEach(function(x){x.addEventListener('change',u)});u();
 })();
+
+// Application form: what the parent types is kept on this device, so a dropped connection or a closed page does
+// not lose it. Files and the consent tick are not kept. Cleared once the application is received, after 30 days,
+// or with "Start again".
+(function(){
+  var PREFIX='bw-apply-draft-', DAYS=30;
+  function store(){try{return window.localStorage;}catch(e){return null;}}
+  var ls=store();
+  if(!ls)return;
+  if(location.pathname.indexOf('/apply/done/')===0){
+    try{Object.keys(ls).forEach(function(k){if(k.indexOf(PREFIX)===0)ls.removeItem(k);});}catch(e){}
+    return;
+  }
+  var form=document.querySelector('form[data-draft]');
+  if(!form)return;
+  var key=PREFIX+form.getAttribute('data-draft');
+  function fields(){return [].slice.call(form.elements).filter(function(el){
+    return el.name&&el.type!=='file'&&el.type!=='checkbox'&&el.type!=='radio'&&el.type!=='hidden'&&el.type!=='submit'&&el.type!=='button';});}
+  var saved=null;
+  try{saved=JSON.parse(ls.getItem(key)||'null');}catch(e){saved=null;}
+  if(saved&&(Date.now()-(saved._at||0)>DAYS*86400000)){ls.removeItem(key);saved=null;}
+  if(saved&&saved.v){
+    var used=false;
+    fields().forEach(function(el){
+      var v=saved.v[el.name];
+      // Only fill what is still empty (after a refused submit the page already shows what was sent)
+      if(v!=null&&v!==''&&!el.value){el.value=v;used=true;el.dispatchEvent(new Event('change'));}
+    });
+    if(used){
+      var note=document.createElement('p');
+      note.className='draft-note';
+      note.textContent='We kept what you typed earlier on this device. Check it, attach the document again, and continue. ';
+      var again=document.createElement('button');
+      again.type='button';again.textContent='Start again';again.className='btn-link';
+      again.onclick=function(){ls.removeItem(key);location.reload();};
+      note.appendChild(again);
+      form.insertBefore(note,form.firstChild);
+    }
+  }
+  var t=null;
+  function save(){clearTimeout(t);t=setTimeout(function(){
+    var v={};fields().forEach(function(el){if(el.value)v[el.name]=el.value;});
+    try{ls.setItem(key,JSON.stringify({_at:Date.now(),v:v}));}catch(e){}
+  },400);}
+  form.addEventListener('input',save);form.addEventListener('change',save);
+})();

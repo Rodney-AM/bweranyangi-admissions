@@ -67,6 +67,13 @@ class ApplicationRepository(private val db: Database) {
 
     fun count(): Long = transaction(db) { ApplicationsTable.selectAll().count() }
 
+    /** Every admission number given in a class (admitted, released or not admitted later) */
+    fun admissionNumbers(cls: EntryClass): List<String> = transaction(db) {
+        ApplicationsTable.select(ApplicationsTable.admissionNumber)
+            .where { (ApplicationsTable.entryClass eq cls.label) and (ApplicationsTable.admissionNumber.isNotNull()) }
+            .mapNotNull { it[ApplicationsTable.admissionNumber] }
+    }
+
     fun countAdmitted(cls: EntryClass): Int = transaction(db) {
         ApplicationsTable.selectAll()
             .where { (ApplicationsTable.entryClass eq cls.label) and (ApplicationsTable.admissionNumber.isNotNull()) }

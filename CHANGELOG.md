@@ -1,5 +1,21 @@
 # Changelog - Website & Online Admissions edition
 
+## 2026-12-15 (3) - Admissions: safer on busy days
+- Admission numbers: decisions are made one at a time, so two staff admitting at the same moment never get the same
+  number (or the same last place or bed). The next number is one more than the highest given, so a released number
+  is never reused. New database rule (Flyway V13, written in code): two applications cannot share an admission
+  number. A database that already holds a repeated number still starts; the numbers are named in the log instead.
+- Commitment fee: a bank receipt number already recorded for another learner is refused (spaces, dashes and
+  capitals ignored), naming that learner, so one slip cannot confirm two places.
+- Messages: an SMS or email that fails for a reason that may pass (no connection, provider busy) is tried again
+  twice within seconds. An SMS still not delivered is sent again by itself once an hour, 8 am to 7 pm, at most three
+  times over two days. New "Message not delivered" filter and badge in the applicant list.
+- Application form: what the parent types is kept on their phone as they go (website form and basic form), so a
+  dropped connection or a closed page does not lose it. The document and the consent tick are not kept; the draft is
+  cleared when the application is received, after about a month, or with "Start again".
+- GitHub: every change now also runs the end-to-end check (tools/e2e/admissions_check.py, 94 checks) on a fresh demo
+  server, as a parent and the office would use the system.
+
 ## 2026-12-15 (2) - Professional emails, and every SMS in one SMS
 - Emails to parents are laid out like a school letter: a bold line naming the matter, "Dear <parent>,", tidy
   paragraphs, lined-up detail tables, lists with bullets (what to bring), then "Yours faithfully," and the Admissions

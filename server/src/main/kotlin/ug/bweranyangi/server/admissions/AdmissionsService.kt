@@ -50,6 +50,7 @@ import ug.bweranyangi.shared.model.FeeReceiptRequest
 import ug.bweranyangi.shared.model.FeeStatus
 import ug.bweranyangi.shared.model.NoticeChannel
 import ug.bweranyangi.shared.model.ParentMessages
+import kotlinx.coroutines.sync.withLock
 import ug.bweranyangi.shared.model.ParentNotice
 import ug.bweranyangi.shared.school.Admissions
 import ug.bweranyangi.shared.validation.ApplicationValidator
@@ -209,6 +210,39 @@ class AdmissionsService(
 
     /** Admit / decline / review. Admitting sets the commitment fee and (if set up) texts the parent. */
     suspend fun decide(id: String, status: ApplicationStatus, note: String?, by: UserProfile?, notifyParent: Boolean = true): Application? {
+        // One decision at a time: two staff admitting at the same moment must not get the same admission number,
+        // the same last place or the same bed. The messages to the parent go out after, outside the lock.
+        val (app, saved0) = decisionLock.withLock { decideLocked(id, status, note) } ?: return null
+        var saved = saved0
+        val s = settings()
+        val newlyAdmitted = status == ApplicationStatus.Admitted && app.status != ApplicationStatus.Admitted
+        if (newlyAdmitted && notifyParent && s.autoNotify && notifier.anyEnabled && !saved.parentNotified) {
+            // Admission is saved even if the message cannot go out; the dashboard then shows "not yet told"
+            saved = try { notify(saved.id, send = true, by = by) ?: saved } catch (e: BadRequestException) { saved }
+        }
+        // Waiting list and "not admitted" are told too (once per outcome)
+        val newOutcome = status != app.status && (status == ApplicationStatus.Waitlisted || status == ApplicationStatus.Rejected)
+        if (newOutcome && notifyParent && s.autoNotify && notifier.anyEnabled && !saved.toldAbout(kindFor(status))) {
+            saved = try { notify(saved.id, send = true, by = by) ?: saved } catch (e: BadRequestException) { saved }
+        }
+        return saved
+    }
+
+    /** Serialises decisions (see [decide]) */
+    private val decisionLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * The next free admission number for a class, e.g. BGS/S1/2027/138: one more than the highest number given so far
+     * in this intake. Numbers are never reused, also when a place is released.
+     */
+    fun nextAdmissionNumber(cls: EntryClass): String {
+        val prefix = "BGS/${cls.name}/${Admissions.INTAKE_YEAR}/"
+        val highest = repo.admissionNumbers(cls).filter { it.startsWith(prefix) }
+            .mapNotNull { it.removePrefix(prefix).toIntOrNull() }.maxOrNull() ?: 0
+        return prefix + (highest + 1).toString().padStart(3, '0')
+    }
+
+    private fun decideLocked(id: String, status: ApplicationStatus, note: String?): Pair<Application, Application>? {
         val app = repo.find(id) ?: return null
         if (app.placeConfirmed && status != ApplicationStatus.Admitted) {
             throw BadRequestException("The commitment fee for this learner has been received. Undo the fee receipt first.")
@@ -224,8 +258,7 @@ class AdmissionsService(
             }
         }
         val admissionNumber = if (status == ApplicationStatus.Admitted && app.admissionNumber == null) {
-            val seq = repo.countAdmitted(app.entryClass) + 1
-            "BGS/${app.entryClass.name}/${Admissions.INTAKE_YEAR}/" + seq.toString().padStart(3, '0')
+            nextAdmissionNumber(app.entryClass)
         } else {
             app.admissionNumber
         }
@@ -245,17 +278,7 @@ class AdmissionsService(
             ),
         )
         if (admitted) saved = placeIfMissing(saved.id) ?: saved
-        val newlyAdmitted = status == ApplicationStatus.Admitted && app.status != ApplicationStatus.Admitted
-        if (newlyAdmitted && notifyParent && s.autoNotify && notifier.anyEnabled && !saved.parentNotified) {
-            // Admission is saved even if the message cannot go out; the dashboard then shows "not yet told"
-            saved = try { notify(saved.id, send = true, by = by) ?: saved } catch (e: BadRequestException) { saved }
-        }
-        // Waiting list and "not admitted" are told too (once per outcome)
-        val newOutcome = status != app.status && (status == ApplicationStatus.Waitlisted || status == ApplicationStatus.Rejected)
-        if (newOutcome && notifyParent && s.autoNotify && notifier.anyEnabled && !saved.toldAbout(kindFor(status))) {
-            saved = try { notify(saved.id, send = true, by = by) ?: saved } catch (e: BadRequestException) { saved }
-        }
-        return saved
+        return app to saved
     }
 
     // ------------------------------------------------------------------ streams and houses
@@ -522,6 +545,14 @@ class AdmissionsService(
             if (!Regex("""\d{4}-\d{2}-\d{2}""").matches(r.paidOn) || r.paidOn > LocalDate.now().toString()) {
                 throw BadRequestException("Enter the date paid (not in the future)")
             }
+            // One bank slip pays for one learner: the same receipt number twice is a typing mistake or a reused slip
+            receiptUsedBy(receipt, except = app.id)?.let { other ->
+                throw BadRequestException(
+                    "Receipt $receipt is already recorded for ${other.learner.fullName} (${other.entryClass.label}" +
+                        (other.admissionNumber?.let { ", $it" } ?: "") + "). Check the number on the bank slip. " +
+                        "If it was recorded for her by mistake, the Director of Studies can undo it there first.",
+                )
+            }
             fee.copy(
                 status = FeeStatus.Received, receiptNumber = receipt, amountPaidUgx = r.amountPaidUgx, paidOn = r.paidOn,
                 recordedBy = by.fullName, recordedAt = now(),
@@ -532,6 +563,16 @@ class AdmissionsService(
         }
         return repo.save(app.copy(commitmentFee = updated, updatedAt = now()))
     }
+
+    /** The learner whose commitment fee was already recorded with this receipt number (spaces, dashes and case ignored) */
+    fun receiptUsedBy(receipt: String, except: String? = null): Application? {
+        val key = receiptKey(receipt).takeIf { it.isNotEmpty() } ?: return null
+        return repo.list(EntryClass.entries).firstOrNull { a ->
+            a.id != except && a.commitmentFee?.received == true && a.commitmentFee?.receiptNumber?.let(::receiptKey) == key
+        }
+    }
+
+    private fun receiptKey(r: String) = r.filter { it.isLetterOrDigit() }.uppercase()
 
     /** Which message goes with an outcome */
     private fun kindFor(status: ApplicationStatus): NoticeKind? = when (status) {

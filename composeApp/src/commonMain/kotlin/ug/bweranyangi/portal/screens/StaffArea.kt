@@ -139,6 +139,7 @@ private enum class View(val label: String) {
     AwaitingFee("Admitted, awaiting fee"),
     Overdue("Fee overdue"),
     NotTold("Parent not yet told"),
+    Undelivered("Message not delivered"),
     Confirmed("Places confirmed"),
     Waitlisted("Waiting list"),
     NotAdmitted("Not admitted"),
@@ -308,6 +309,7 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
             View.NotTold -> (admitted && !a.parentNotified) ||
                 (a.status == ApplicationStatus.Waitlisted && a.notices.none { it.kind == NoticeKind.Waitlisted && it.delivered }) ||
                 (a.status == ApplicationStatus.Rejected && a.notices.none { it.kind == NoticeKind.Regret && it.delivered })
+            View.Undelivered -> a.hasUndelivered()
             View.Confirmed -> a.placeConfirmed
             View.Waitlisted -> a.status == ApplicationStatus.Waitlisted
             View.NotAdmitted -> a.status == ApplicationStatus.Rejected
@@ -507,7 +509,7 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
                             val n = viewCounts[v] ?: 0
                             val label = if (v == View.All) v.label else "${v.label} $n"
                             if (v == View.All || n > 0 || v == view) {
-                                FilterChip(label, v == view, alert = n > 0 && (v == View.Overdue || v == View.NotTold)) { view = v }
+                                FilterChip(label, v == view, alert = n > 0 && (v == View.Overdue || v == View.NotTold || v == View.Undelivered)) { view = v }
                             }
                         }
                     }
@@ -719,6 +721,7 @@ private fun ApplicantListItem(app: Application, selected: Boolean, today: String
                 )
             }
             app.released?.let { Badge("Place released", Brand.ErrBg, Brand.Err) }
+            if (app.hasUndelivered()) Badge("Not delivered", Brand.ErrBg, Brand.Err)
             app.interview?.takeIf { !it.done }?.let { Badge(it.kind.label + " " + it.date.takeLast(5), Brand.Gold50, Brand.Navy900) }
             if (duplicate) Badge("Duplicate?", Brand.Gold50, Brand.Err)
         }
@@ -1860,3 +1863,11 @@ internal fun addDays(iso: String, days: Int): String {
     }
     return isoDate(y, m, d)
 }
+
+/**
+ * A message to the parent that has not reached them: the last SMS or email of some kind was not delivered and none
+ * of that kind went through after it (the server tries an SMS again by itself for two days).
+ */
+internal fun Application.hasUndelivered(): Boolean =
+    notices.filter { !it.simulated && it.channel != NoticeChannel.Manual }.groupBy { it.kind to it.channel }.values
+        .any { list -> !list.maxBy { it.at }.delivered }
