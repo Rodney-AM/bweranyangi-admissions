@@ -317,6 +317,7 @@ internal fun demoUceMarks(c: School.Combination, agg: Int, salt: Int): Map<Strin
 }
 
 internal fun demoUce(school: String, centre: String, index: String, c: School.Combination, agg: Int, salt: Int): UceResults {
-    val marks = demoUceMarks(c, agg, salt)
-    return UceResults(school, centre, index, 2025, grades = ug.bweranyangi.shared.model.Uce.gradesFrom(marks), marks = marks)
+    // Grades as on a result slip: A 80+, B 70+, C 60+, D 50+, E below
+    val grades = demoUceMarks(c, agg, salt).mapValues { (_, m) -> when { m >= 80 -> "A"; m >= 70 -> "B"; m >= 60 -> "C"; m >= 50 -> "D"; else -> "E" } }
+    return UceResults(school, centre, index, 2025, grades = grades)
 }

@@ -2,6 +2,7 @@ package ug.bweranyangi.server.web
 
 import kotlinx.html.ButtonType
 import kotlinx.html.FlowContent
+import kotlinx.html.SELECT
 import kotlinx.html.FormEncType
 import kotlinx.html.FormMethod
 import kotlinx.html.InputType
@@ -247,25 +248,15 @@ private fun FlowContent.uceSection(state: FormState) {
         }
     }
     fieldSet {
-        legend { +"UCE marks" }
-        div("grades-box ${if (state.e("uce.marks") != null) "has-error" else ""}") {
-            p("strong-text") { +"Her mark (0 to 100) in each subject" }
-            p("muted small") {
-                +"The grade is worked out from the mark: "
-                +Uce.levelFrom.joinToString(", ") { (l, m) -> if (m == 0) "$l below ${Uce.levelFrom[Uce.levelFrom.size - 2].second}" else "$l $m and above" }
-                +"."
-            }
+        legend { +"UCE grades" }
+        div("grades-box ${if (state.e("uce.grades") != null) "has-error" else ""}") {
+            p("strong-text") { +"Her grade in each subject, as on the result slip (A to E)" }
             p("label mt-sm") { +"Compulsory subjects" }
             div("grades") {
                 Uce.compulsory.forEachIndexed { i, subject ->
                     div("field") {
-                        label("field-label") { htmlFor = "uce-mark-$i"; +subject }
-                        input(InputType.number, classes = "input mono") {
-                            id = "uce-mark-$i"; name = "uce.mark.$i"; min = "0"; max = "100"
-                            value = state.v("uce.mark.$i")
-                            attributes["data-uce-mark"] = subject
-                        }
-                        span("muted small uce-level") { id = "uce-level-$i" }
+                        label("field-label") { htmlFor = "uce-grade-$i"; +subject }
+                        gradeSelect(state, "uce-grade-$i", "uce.grade.$i") { attributes["data-uce-grade"] = subject }
                     }
                 }
             }
@@ -282,17 +273,12 @@ private fun FlowContent.uceSection(state: FormState) {
                         }
                     }
                     div("field") {
-                        label("field-label") { htmlFor = "uce-opt-mark-$j"; +"Mark" }
-                        input(InputType.number, classes = "input mono") {
-                            id = "uce-opt-mark-$j"; name = "uce.opt.$j.mark"; min = "0"; max = "100"
-                            value = state.v("uce.opt.$j.mark")
-                            attributes["data-uce-opt-mark"] = j.toString()
-                        }
-                        span("muted small uce-level") { id = "uce-opt-level-$j" }
+                        label("field-label") { htmlFor = "uce-opt-grade-$j"; +"Grade" }
+                        gradeSelect(state, "uce-opt-grade-$j", "uce.opt.$j.grade") { attributes["data-uce-opt-grade"] = j.toString() }
                     }
                 }
             }
-            state.e("uce.marks")?.let { p("error") { +it } }
+            state.e("uce.grades")?.let { p("error") { +it } }
         }
     }
     fieldSet {
@@ -322,6 +308,16 @@ private fun FlowContent.uceSection(state: FormState) {
             }
         }
         state.e("aLevel.combinationCode")?.let { p("error") { +it } }
+    }
+}
+
+/** A grade A-E, blank until chosen */
+private fun FlowContent.gradeSelect(state: FormState, fieldId: String, fieldName: String, extra: SELECT.() -> Unit) {
+    select("input mono") {
+        id = fieldId; name = fieldName
+        extra()
+        option { value = ""; selected = state.v(fieldName).isEmpty(); +"Choose…" }
+        Uce.levels.forEach { g -> option { value = g; selected = state.v(fieldName) == g; +g } }
     }
 }
 

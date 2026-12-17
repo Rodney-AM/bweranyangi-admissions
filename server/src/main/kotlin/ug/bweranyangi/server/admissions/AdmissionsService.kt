@@ -83,10 +83,10 @@ class AdmissionsService(
     /** Validates and stores a new application. Returns the saved application or the validation errors. */
     fun submit(submitted: Application, document: UploadedFile?): Pair<Application?, ValidationResult> {
         // The combination's subjects come from the school's own list, whatever the app sent
-        // and the UCE levels are worked out from her marks here, whatever levels the app sent
+        // and her UCE grades are cleaned (capital letters, known subjects only)
         val app = (submitted.aLevel?.let { a ->
             School.combination(a.combinationCode)?.let { c -> submitted.copy(aLevel = ug.bweranyangi.shared.model.ALevelChoice(c.code, c.section, c.principals, c.subsidiary)) }
-        } ?: submitted).let { a -> a.uce?.let { u -> a.copy(uce = u.copy(grades = ug.bweranyangi.shared.model.Uce.gradesFrom(u.marks))) } ?: a }
+        } ?: submitted).let { a -> a.uce?.let { u -> a.copy(uce = u.copy(grades = ug.bweranyangi.shared.model.Uce.clean(u.grades))) } ?: a }
         val errors = ApplicationValidator.validate(app, today()).errors.toMutableMap()
         if (document == null || document.bytes.isEmpty()) {
             errors["document"] = if (app.entryClass.isTransfer) "Upload the latest report card" else "Upload the result slip"

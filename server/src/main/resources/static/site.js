@@ -67,26 +67,23 @@
   s.forEach(function(x){x.addEventListener('change',u)});u();
 })();
 
-// S.5 application: works out the level of each subject from her mark, and lists only the combinations she
-// qualifies for (sciences B or better, humanities C or better, Economics needs C or better in Mathematics).
-// The form works without it (all combinations shown); the server checks again.
+// S.5 application: lists only the combinations her UCE grades qualify her for (sciences B or better, humanities
+// C or better, Economics needs C or better in Mathematics). The form works without it (all combinations shown);
+// the server checks again.
 (function(){
   var radios=[].slice.call(document.querySelectorAll('input[data-req]'));var note=document.getElementById('uce-eligible');
   if(!radios.length||!note)return;
   var L='ABCDE';
-  function lvl(v){if(v===''||v==null)return '';var m=parseInt(v,10);if(isNaN(m)||m<0||m>100)return '';return m>=80?'A':m>=70?'B':m>=60?'C':m>=50?'D':'E';}
   function u(){
-    var g={},done=true;
-    [].slice.call(document.querySelectorAll('input[data-uce-mark]')).forEach(function(x){var l=lvl(x.value);
-      var o=document.getElementById(x.id.replace('mark','level'));if(o)o.textContent=l?'Grade '+l:'';
-      if(l)g[x.getAttribute('data-uce-mark')]=l;else done=false;});
-    var opts=0;
-    [].slice.call(document.querySelectorAll('select[data-uce-opt]')).forEach(function(s){var j=s.getAttribute('data-uce-opt');
-      var mk=document.getElementById('uce-opt-mark-'+j),l=lvl(mk?mk.value:''),o=document.getElementById('uce-opt-level-'+j);
-      if(o)o.textContent=(s.value&&l)?'Grade '+l:'';if(s.value&&l){g[s.value]=l;opts++;}});
+    var g={},done=true,opts=0;
+    [].slice.call(document.querySelectorAll('select[data-uce-grade]')).forEach(function(x){
+      if(x.value)g[x.getAttribute('data-uce-grade')]=x.value;else done=false;});
+    [].slice.call(document.querySelectorAll('select[data-uce-opt]')).forEach(function(s){
+      var gr=document.getElementById('uce-opt-grade-'+s.getAttribute('data-uce-opt'));
+      if(s.value&&gr&&gr.value){g[s.value]=gr.value;opts++;}});
     if(!opts)done=false;
     if(!done){radios.forEach(function(r){r.parentNode.hidden=false;});note.hidden=false;
-      note.textContent='Enter her marks in all the compulsory subjects and at least one optional subject to see the combinations she qualifies for.';show();return;}
+      note.textContent='Choose her grades in all the compulsory subjects and at least one optional subject to see the combinations she qualifies for.';show();return;}
     var n=0;
     radios.forEach(function(r){var ok=r.getAttribute('data-req').split('|').every(function(q){var p=q.split(':');var h=g[p[0]];
       return h&&L.indexOf(h)<=L.indexOf(p[1]);});r.parentNode.hidden=!ok;if(!ok&&r.checked)r.checked=false;if(ok)n++;});
@@ -97,8 +94,8 @@
   function show(){[].slice.call(document.querySelectorAll('div[data-uce-section]')).forEach(function(d){
     var any=[].slice.call(d.querySelectorAll('label')).some(function(l){return !l.hidden;});d.hidden=!any;
     var h=document.querySelector('p[data-uce-section="'+d.getAttribute('data-uce-section')+'"]');if(h)h.hidden=!any;});}
-  [].slice.call(document.querySelectorAll('[data-uce-mark],[data-uce-opt],[data-uce-opt-mark]')).forEach(function(x){
-    x.addEventListener('input',u);x.addEventListener('change',u);});
+  [].slice.call(document.querySelectorAll('[data-uce-grade],[data-uce-opt],[data-uce-opt-grade]')).forEach(function(x){
+    x.addEventListener('change',u);});
   u();
 })();
 

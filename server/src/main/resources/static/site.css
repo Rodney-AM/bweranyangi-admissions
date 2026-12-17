@@ -633,4 +633,3 @@ figcaption { font-size: .8rem; color: var(--muted); margin-top: 8px; }
 
 /* Anything the scripts hide stays hidden, whatever its display rule */
 [hidden] { display: none !important; }
-.uce-level { display: inline-block; min-height: 1.2em; margin-top: 2px; }

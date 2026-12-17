@@ -22,30 +22,26 @@ import kotlin.test.assertTrue
 class S5RulesTest {
     private val today = SimpleDate(2026, 12, 17)
 
-    /** All compulsory subjects at [base], with [changes] and the optional subjects on top */
-    private fun marks(base: Int = 75, vararg changes: Pair<String, Int>): Map<String, Int> =
+    /** All compulsory subjects at grade [base], with [changes] and the optional subjects on top */
+    private fun grades(base: String = "B", vararg changes: Pair<String, String>): Map<String, String> =
         Uce.compulsory.associateWith { base } + changes
 
-    private fun s5(code: String?, marks: Map<String, Int>, year: Int = 2026): Application {
+    private fun s5(code: String?, grades: Map<String, String>, year: Int = 2026): Application {
         val c = School.combination(code)
         return Application(
             id = "t5",
             entryClass = EntryClass.S5,
             learner = Learner("KYOMUHENDO Joan", "2010-03-14", "Ugandan", "LIN2026S500001", null, "Anglican (Church of Uganda)"),
             guardian = Guardian("Mrs. KYOMUHENDO Ruth", "Mother", "+256772300222", null, null, "Bushenyi", "Kizinda Village, Ishaka", "CF80012345ABCD"),
-            uce = UceResults("Bushenyi High School", "U0555", "U0555/001", year, grades = Uce.gradesFrom(marks), marks = marks),
+            uce = UceResults("Bushenyi High School", "U0555", "U0555/001", year, grades = grades),
             aLevel = c?.let { ALevelChoice(it.code, it.section, it.principals, it.subsidiary) },
             createdAt = "2026-12-17T00:00:00Z",
             updatedAt = "2026-12-17T00:00:00Z",
         )
     }
 
-    private fun errors(code: String?, marks: Map<String, Int>) = ApplicationValidator.validate(s5(code, marks), today)
-    private fun comboError(code: String?, marks: Map<String, Int>) = errors(code, marks)["aLevel.combinationCode"]
-
-    @Test fun gradesFromMarks() {
-        assertEquals(listOf("A", "A", "B", "B", "C", "D", "E", "E"), listOf(100, 80, 79, 70, 60, 50, 49, 0).map(Uce::levelFor))
-    }
+    private fun errors(code: String?, grades: Map<String, String>) = ApplicationValidator.validate(s5(code, grades), today)
+    private fun comboError(code: String?, grades: Map<String, String>) = errors(code, grades)["aLevel.combinationCode"]
 
     @Test fun theSchoolsCombinations() {
         assertEquals(22, School.combinations.size)
@@ -64,72 +60,73 @@ class S5RulesTest {
         listOf("PCM/ICT", "PEM/ICT", "PEntM/ICT", "PAM/ICT", "MEG/ICT", "MEE/ICT").forEach { assertEquals("C", stream[it], it) }
     }
 
-    @Test fun eligibleCombinationsAreListedFromHerMarks() {
+    @Test fun eligibleCombinationsAreListedFromHerGrades() {
         // B in every compulsory subject and in Entrepreneurship: every science or humanities combination she has the subjects for
-        val g = Uce.gradesFrom(marks(72, "Entrepreneurship" to 71))
+        val g = grades("B", "Entrepreneurship" to "B")
         val codes = Uce.eligible(g).map { it.code }
         assertTrue(listOf("PCM/ICT", "PEM/ICT", "PEntM/ICT", "MEG/ICT", "MEE/ICT", "PCB/SM", "BCM/ICT", "GEE/SM", "HEE/SM", "HEG/SM", "HEntG/ICT").all { it in codes }, codes.toString())
         // No Agriculture, Art, Food, Literature, CRE or Performing Arts at O' Level
         listOf("BAC/SM", "PAM/ICT", "BCFN/SM", "HLD/ICT", "HDM/ICT", "DEG/SM", "GEA/SM").forEach { assertFalse(it in codes, it) }
         // Physics C: no Physics science combination, but the humanities stay open
-        val weakPhysics = Uce.eligible(Uce.gradesFrom(marks(72, "Physics" to 65, "Entrepreneurship" to 71))).map { it.code }
+        val weakPhysics = Uce.eligible((grades("B", "Physics" to "C", "Entrepreneurship" to "B"))).map { it.code }
         assertFalse("PCM/ICT" in weakPhysics)
         assertTrue("HEG/SM" in weakPhysics)
     }
 
     @Test fun sciencesNeedBOrBetter() {
-        assertTrue(errors("PCM/ICT", marks(75, "ICT" to 70)).isValid)
-        val e = comboError("PCM/ICT", marks(75, "Physics" to 65, "ICT" to 70))!!
+        assertTrue(errors("PCM/ICT", grades("B", "ICT" to "B")).isValid)
+        val e = comboError("PCM/ICT", grades("B", "Physics" to "C", "ICT" to "B"))!!
         assertTrue(e.contains("Physics is C (B or better needed)"), e)
         assertTrue(e.contains("With these results she can choose:"), e)
     }
 
     @Test fun humanitiesNeedCOrBetter() {
-        val m = marks(62, "Literature in English" to 60, "Christian Religious Education" to 61)
+        val m = grades("C", "Literature in English" to "C", "Christian Religious Education" to "C")
         assertTrue(errors("HLD/ICT", m).isValid)
-        assertTrue(comboError("HLD/ICT", m + ("History and Political Education" to 55))!!.contains("History and Political Education is D"))
+        assertTrue(comboError("HLD/ICT", m + ("History and Political Education" to "D"))!!.contains("History and Political Education is D"))
     }
 
     @Test fun economicsNeedsCInMathematics() {
-        assertTrue(errors("HEG/SM", marks(65, "ICT" to 70)).isValid)
-        assertTrue(comboError("HEG/SM", marks(65, "Mathematics" to 55, "Entrepreneurship" to 70))!!.contains("Economics needs C or better in Mathematics (she has D)"))
+        assertTrue(errors("HEG/SM", grades("C", "ICT" to "B")).isValid)
+        assertTrue(comboError("HEG/SM", grades("C", "Mathematics" to "D", "Entrepreneurship" to "B"))!!.contains("Economics needs C or better in Mathematics (she has D)"))
         // With principal Mathematics in a science combination, Mathematics still needs B
-        assertTrue(comboError("PEM/ICT", marks(75, "Mathematics" to 65, "ICT" to 70))!!.contains("Mathematics is C (B or better needed)"))
+        assertTrue(comboError("PEM/ICT", grades("B", "Mathematics" to "C", "ICT" to "B"))!!.contains("Mathematics is C (B or better needed)"))
     }
 
     @Test fun noSubjectSheDidNotTake() {
-        val e = comboError("HDM/ICT", marks(80, "Christian Religious Education" to 80))!!
+        val e = comboError("HDM/ICT", grades("A", "Christian Religious Education" to "A"))!!
         assertTrue(e.contains("Music needs Performing Arts at O' Level, which she did not take"), e)
     }
 
-    @Test fun marksAreRequired() {
-        val r = errors("PCM/ICT", marks(75) - "Biology")
-        assertTrue(r["uce.marks"]!!.contains("Biology"))
-        assertTrue(errors("PCM/ICT", marks(75))["uce.marks"]!!.contains("optional subject"))
+    @Test fun gradesAreRequired() {
+        val r = errors("PCM/ICT", grades("B") - "Biology")
+        assertTrue(r["uce.grades"]!!.contains("Biology"))
+        assertTrue(errors("PCM/ICT", grades("B"))["uce.grades"]!!.contains("optional subject"))
     }
 
     @Test fun noneEligibleAndNoneChosen() {
-        assertEquals(Uce.NONE_ELIGIBLE, comboError("HLD/ICT", marks(45, "ICT" to 40)))
-        assertTrue(comboError(null, marks(75, "ICT" to 70))!!.startsWith("Choose a combination. She qualifies for: PCM/ICT"))
+        assertEquals(Uce.NONE_ELIGIBLE, comboError("HLD/ICT", grades("E", "ICT" to "E")))
+        assertTrue(comboError(null, grades("B", "ICT" to "B"))!!.startsWith("Choose a combination. She qualifies for: PCM/ICT"))
     }
 
     @Test fun onlyNewUceResultsOnline() {
-        val r = ApplicationValidator.validate(s5("PCM/ICT", marks(75, "ICT" to 70), year = 2022), today)
+        val r = ApplicationValidator.validate(s5("PCM/ICT", grades("B", "ICT" to "B"), year = 2022), today)
         assertFalse(r.isValid)
         assertTrue(r["uce.examYear"]!!.contains("2024"))
     }
 
-    @Test fun formFieldsBecomeMarksAndGrades() {
+    @Test fun formFieldsBecomeGrades() {
         val f = buildMap {
-            Uce.compulsory.indices.forEach { put(Keys.uceMark(it), "71") }
-            put(Keys.uceMark(Uce.compulsory.indexOf("Chemistry")), "84")
-            put(Keys.uceOptSubject(0), "ICT"); put(Keys.uceOptMark(0), "66")
-            put(Keys.uceOptSubject(1), ""); put(Keys.uceOptMark(1), "90")
+            Uce.compulsory.indices.forEach { put(Keys.uceGrade(it), "b") }
+            put(Keys.uceGrade(Uce.compulsory.indexOf("Chemistry")), "A")
+            put(Keys.uceOptSubject(0), "ICT"); put(Keys.uceOptGrade(0), "C")
+            put(Keys.uceOptSubject(1), ""); put(Keys.uceOptGrade(1), "A")
         }
-        val m = ApplicationForm.uceMarks(f)
-        assertEquals(8, m.size)
-        assertEquals("A", Uce.gradesFrom(m)["Chemistry"])
-        assertEquals("C", Uce.gradesFrom(m)["ICT"])
+        val g = ApplicationForm.uceGrades(f)
+        assertEquals(8, g.size)
+        assertEquals("A", g["Chemistry"])
+        assertEquals("B", g["Physics"])
+        assertEquals("C", g["ICT"])
     }
 
     @Test fun scoreAndSummary() {

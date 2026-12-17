@@ -3,9 +3,8 @@ package ug.bweranyangi.shared.model
 import ug.bweranyangi.shared.school.School
 
 /**
- * New UCE results (competence-based curriculum, first sat in 2024). The parent enters her mark (0-100) in each
- * compulsory subject and in the optional subjects she took; the level of each subject is worked out from the mark
- * (A 80-100, B 70-79, C 60-69, D 50-59, E 0-49, the national scale also used by the results module).
+ * New UCE results (competence-based curriculum, first sat in 2024). The parent enters the grade (A-E) on her result
+ * slip for each compulsory subject and for the optional subjects she took.
  *
  * S.5 entry rules, as set by the school:
  * - sciences: B or better in each subject of the combination; humanities: C or better;
@@ -14,11 +13,6 @@ import ug.bweranyangi.shared.school.School
  */
 object Uce {
     val levels = listOf("A", "B", "C", "D", "E")
-
-    /** Lowest mark for each level, best first */
-    val levelFrom = listOf("A" to 80, "B" to 70, "C" to 60, "D" to 50, "E" to 0)
-
-    fun levelFor(mark: Int): String = levelFrom.first { mark >= it.second }.first
 
     /** First year of the new UCE results; older results go to the Admissions Office */
     const val FIRST_NEW_YEAR = 2024
@@ -73,8 +67,9 @@ object Uce {
 
     const val ECONOMICS_MATHS_LEVEL = "C"
 
-    /** Levels worked out from her marks */
-    fun gradesFrom(marks: Map<String, Int>): Map<String, String> = marks.filterValues { it in 0..100 }.mapValues { levelFor(it.value) }
+    /** Her grades with the subject names and letters cleaned (unknown subjects and letters left out) */
+    fun clean(grades: Map<String, String>): Map<String, String> =
+        grades.mapValues { it.value.trim().uppercase() }.filter { (k, v) -> k in subjects && v in levels }
 
     /**
      * What a combination asks for: O' Level subject -> weakest level accepted. Mathematics is asked for Economics

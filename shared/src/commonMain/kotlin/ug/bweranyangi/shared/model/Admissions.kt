@@ -125,10 +125,8 @@ data class UceResults(
     /** Old UCE (before 2024): aggregate and division. Kept for applications made before the new results */
     val aggregate: Int? = null,
     val division: String? = null,
-    /** New UCE (competence-based): O' Level subject -> achievement level A-E, worked out from [marks] */
+    /** New UCE (competence-based): O' Level subject -> grade A-E as on her result slip (compulsory and optional subjects) */
     val grades: Map<String, String> = emptyMap(),
-    /** Her mark (0-100) in each compulsory subject and in the optional subjects she took */
-    val marks: Map<String, Int> = emptyMap(),
 )
 
 /** S.5 subject combination */

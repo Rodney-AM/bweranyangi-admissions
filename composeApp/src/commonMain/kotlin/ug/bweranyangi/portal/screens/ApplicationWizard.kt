@@ -368,17 +368,15 @@ private fun UceStep(compact: Boolean, v: (String) -> String, set: (String, Strin
     FormField("Year of UCE", v(Keys.UCE_YEAR), { set(Keys.UCE_YEAR, it) }, errors[Keys.UCE_YEAR], keyboardType = KeyboardType.Number)
     Text("Online applications take the new UCE results (${Uce.FIRST_NEW_YEAR} or later). For older results please contact the Admissions Office.", color = Brand.Muted, fontSize = 13.sp)
 
-    SectionTitle("UCE marks")
-    Text(
-        "Her mark (0 to 100) in each subject. The grade is worked out from the mark: A 80 and above, B 70, C 60, D 50, E below 50.",
-        color = Brand.Muted, fontSize = 13.sp,
-    )
+    SectionTitle("UCE grades")
+    Text("Her grade in each subject, as on the result slip (A to E).", color = Brand.Muted, fontSize = 13.sp)
+    val gradeOptions = listOf("" to "Choose…") + Uce.levels.map { it to it }
     Text("Compulsory subjects", color = Brand.Crimson, fontWeight = FontWeight.Bold, fontSize = 13.sp)
     Uce.compulsory.indices.chunked(2).forEach { pair ->
         FieldPair(
             compact,
-            { m -> MarkField(Uce.compulsory[pair[0]], Keys.uceMark(pair[0]), v, set, m) },
-            { m -> if (pair.size > 1) MarkField(Uce.compulsory[pair[1]], Keys.uceMark(pair[1]), v, set, m) },
+            { m -> SelectField(Uce.compulsory[pair[0]], gradeOptions, v(Keys.uceGrade(pair[0])), { x -> set(Keys.uceGrade(pair[0]), x) }, m) },
+            { m -> if (pair.size > 1) SelectField(Uce.compulsory[pair[1]], gradeOptions, v(Keys.uceGrade(pair[1])), { x -> set(Keys.uceGrade(pair[1]), x) }, m) },
         )
     }
     Text("Optional subjects she took (one or two)", color = Brand.Crimson, fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -391,25 +389,25 @@ private fun UceStep(compact: Boolean, v: (String) -> String, set: (String, Strin
                     v(Keys.uceOptSubject(j)), { x -> set(Keys.uceOptSubject(j), x) }, m,
                 )
             },
-            { m -> MarkField("Mark", Keys.uceOptMark(j), v, set, m) },
+            { m -> SelectField("Grade", gradeOptions, v(Keys.uceOptGrade(j)), { x -> set(Keys.uceOptGrade(j), x) }, m) },
         )
     }
-    errors[Keys.UCE_MARKS]?.let { Text(it, color = Brand.Err, fontSize = 13.sp) }
+    errors[Keys.UCE_GRADES]?.let { Text(it, color = Brand.Err, fontSize = 13.sp) }
 
-    // The combinations her marks qualify her for
+    // The combinations her grades qualify her for
     SectionTitle("Choose a subject combination")
     Text(
         "Sciences: B or better in each subject of the combination. Humanities: C or better. She can only take subjects she took at " +
             "O' Level, except Economics, which needs C or better in Mathematics. Every student also takes General Paper.",
         color = Brand.Muted, fontSize = 13.sp,
     )
-    val marks = ApplicationForm.uceMarks(allFields(v))
-    val complete = Uce.compulsory.all { it in marks } && marks.keys.any { it in Uce.electives }
-    val eligible = if (complete) Uce.eligible(Uce.gradesFrom(marks)) else School.combinations
-    if (!complete) Text("Enter her marks in all the compulsory subjects and at least one optional subject to see the combinations she qualifies for.", color = Brand.Navy900, fontSize = 13.sp)
+    val grades = ApplicationForm.uceGrades(allFields(v))
+    val complete = Uce.compulsory.all { it in grades } && grades.keys.any { it in Uce.electives }
+    val eligible = if (complete) Uce.eligible(grades) else School.combinations
+    if (!complete) Text("Choose her grades in all the compulsory subjects and at least one optional subject to see the combinations she qualifies for.", color = Brand.Navy900, fontSize = 13.sp)
     else if (eligible.isEmpty()) Text(Uce.NONE_ELIGIBLE, color = Brand.Err, fontSize = 13.sp)
     else Text("She qualifies for ${eligible.size} combination${if (eligible.size > 1) "s" else ""}. Choose the one for this application.", color = Brand.Ok, fontSize = 13.sp)
-    // A combination chosen before the marks changed, that she no longer qualifies for, is cleared
+    // A combination chosen before the grades changed, that she no longer qualifies for, is cleared
     val stale = complete && v(Keys.COMBINATION).isNotEmpty() && eligible.none { it.code == v(Keys.COMBINATION) }
     LaunchedEffect(stale) { if (stale) set(Keys.COMBINATION, "") }
     UaceSection.entries.forEach { section ->
@@ -436,19 +434,10 @@ private fun UceStep(compact: Boolean, v: (String) -> String, set: (String, Strin
     errors[Keys.COMBINATION]?.let { Text(it, color = Brand.Err, fontSize = 13.sp) }
 }
 
-/** The form fields the UCE marks are read from */
+/** The form fields the UCE grades are read from */
 private fun allFields(v: (String) -> String): Map<String, String> = buildMap {
-    Uce.compulsory.indices.forEach { put(Keys.uceMark(it), v(Keys.uceMark(it))) }
-    repeat(Uce.MAX_ELECTIVES) { j -> put(Keys.uceOptSubject(j), v(Keys.uceOptSubject(j))); put(Keys.uceOptMark(j), v(Keys.uceOptMark(j))) }
-}
-
-@Composable
-private fun MarkField(label: String, key: String, v: (String) -> String, set: (String, String) -> Unit, modifier: Modifier) {
-    val mark = v(key).toIntOrNull()?.takeIf { it in 0..100 }
-    FormField(
-        label, v(key), { x -> set(key, x.filter(Char::isDigit).take(3)) }, null, modifier,
-        keyboardType = KeyboardType.Number, hint = mark?.let { "Grade ${Uce.levelFor(it)}" },
-    )
+    Uce.compulsory.indices.forEach { put(Keys.uceGrade(it), v(Keys.uceGrade(it))) }
+    repeat(Uce.MAX_ELECTIVES) { j -> put(Keys.uceOptSubject(j), v(Keys.uceOptSubject(j))); put(Keys.uceOptGrade(j), v(Keys.uceOptGrade(j))) }
 }
 
 @Composable
