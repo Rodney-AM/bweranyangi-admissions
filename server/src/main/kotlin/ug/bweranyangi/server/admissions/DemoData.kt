@@ -50,7 +50,7 @@ object DemoData {
             learner = Learner(name, dob, "Ugandan", "LIN2022S50000$n", null, ANGLICAN),
             guardian = Guardian(parent, "Parent", phone, null, demoEmail(parent), district, "$district Municipality", demoNin(n + 5)),
             residence = Residence.Boarding,
-            uce = UceResults(school, centre, "$centre/01$n", 2025, agg, if (agg <= 32) "1" else "2"),
+            uce = demoUce(school, centre, "$centre/01$n", c, agg, n),
             aLevel = ALevelChoice(c.code, c.section, c.principals, c.subsidiary),
             status = status,
             createdAt = T,
@@ -82,7 +82,7 @@ object DemoData {
         s1(2, "KYOMUGISHA Joan", "2013-07-02", "Mbarara Mixed Primary School", "020202", listOf("D1", "D2", "D2", "D1"), ApplicationStatus.UnderReview, "Mrs. NATUKUNDA Edith", "Mbarara", "+256701220333"),
         s1(3, "NINSIIMA Gloria", "2012-12-21", "Ishaka Parents Primary School", "030303", listOf("D2", "C3", "D2", "C3"), ApplicationStatus.Submitted, "Mr. BYARUHANGA Moses", "Bushenyi", "+256782440555"),
         s5(1, "NAMUKASA Sarah", "2009-04-12", "Gayaza High School", "U0009", 10, "PCM/ICT", ApplicationStatus.Submitted, "Eng. MUKASA Peter", "Kampala", "+256772410982"),
-        s5(2, "AKANKWASA Daniella", "2008-11-03", "Bushenyi Modern S.S", "U0004", 13, "BCA/SM", ApplicationStatus.UnderReview, "Mrs. ACHIENG Grace", "Mbarara", "+256752883910"),
+        s5(2, "AKANKWASA Daniella", "2008-11-03", "Bushenyi Modern S.S", "U0004", 13, "BAC/SM", ApplicationStatus.UnderReview, "Mrs. ACHIENG Grace", "Mbarara", "+256752883910"),
         s5(3, "TUMUSIIME Mercy", "2009-07-21", "Maryhill High School", "U0023", 15, "HLD/ICT", ApplicationStatus.Submitted, "Mr. TUMUSIIME Robert", "Mbarara", "+256782114509"),
         Application(
             id = "demo-s3-1",

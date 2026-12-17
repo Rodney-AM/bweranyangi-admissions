@@ -2,6 +2,7 @@ package ug.bweranyangi.server.web
 
 import kotlinx.html.ButtonType
 import kotlinx.html.FlowContent
+import kotlinx.html.SELECT
 import kotlinx.html.FormEncType
 import kotlinx.html.FormMethod
 import kotlinx.html.InputType
@@ -31,6 +32,7 @@ import ug.bweranyangi.shared.model.EntryClass
 import ug.bweranyangi.shared.model.Guardian
 import ug.bweranyangi.shared.model.Learner
 import ug.bweranyangi.shared.model.Ple
+import ug.bweranyangi.shared.model.Uce
 import ug.bweranyangi.shared.model.PleResults
 import ug.bweranyangi.shared.model.Residence
 import ug.bweranyangi.shared.model.TransferDetails
@@ -237,34 +239,85 @@ private fun FlowContent.pleSection(state: FormState) {
 private fun FlowContent.uceSection(state: FormState) {
     fieldSet {
         legend { +"Uganda Certificate of Education (UCE) results" }
+        p("muted small") { +"Online applications take the new UCE results (${Uce.FIRST_NEW_YEAR} or later). For older results please contact the Admissions Office." }
         div("fields") {
             textField(state, "uce.previousSchool", "O' Level school", wide = true)
             textField(state, "uce.centreNumber", "UNEB centre number", placeholder = "U0001", mono = true)
             textField(state, "uce.indexNumber", "UCE index number", placeholder = "U0001/001", mono = true)
             textField(state, "uce.examYear", "Year of UCE", type = InputType.number, default = (java.time.Year.now().value - 1).toString())
-            textField(state, "uce.aggregate", "Aggregate (best 8 subjects)", type = InputType.number, placeholder = "e.g., 14")
-            selectField(state, "uce.division", "Division", listOf("1", "2", "3", "4").map { it to "Division $it" }, default = "1")
+        }
+    }
+    fieldSet {
+        legend { +"UCE grades" }
+        div("grades-box ${if (state.e("uce.grades") != null) "has-error" else ""}") {
+            p("strong-text") { +"Her grade in each subject, as on the result slip (A to E)" }
+            p("label mt-sm") { +"Compulsory subjects" }
+            div("grades") {
+                Uce.compulsory.forEachIndexed { i, subject ->
+                    div("field") {
+                        label("field-label") { htmlFor = "uce-grade-$i"; +subject }
+                        gradeSelect(state, "uce-grade-$i", "uce.grade.$i") { attributes["data-uce-grade"] = subject }
+                    }
+                }
+            }
+            p("label mt-sm") { +"Optional subjects she took (one or two)" }
+            div("grades") {
+                repeat(Uce.MAX_ELECTIVES) { j ->
+                    div("field") {
+                        label("field-label") { htmlFor = "uce-opt-$j"; +"Optional subject ${j + 1}" }
+                        select("input") {
+                            id = "uce-opt-$j"; name = "uce.opt.$j.subject"
+                            attributes["data-uce-opt"] = j.toString()
+                            option { value = ""; selected = state.v("uce.opt.$j.subject").isEmpty(); +(if (j == 0) "Choose…" else "None") }
+                            Uce.electives.forEach { el -> option { value = el; selected = state.v("uce.opt.$j.subject") == el; +el } }
+                        }
+                    }
+                    div("field") {
+                        label("field-label") { htmlFor = "uce-opt-grade-$j"; +"Grade" }
+                        gradeSelect(state, "uce-opt-grade-$j", "uce.opt.$j.grade") { attributes["data-uce-opt-grade"] = j.toString() }
+                    }
+                }
+            }
+            state.e("uce.grades")?.let { p("error") { +it } }
         }
     }
     fieldSet {
         legend { +"Choose a subject combination" }
-        p("muted small") { +"Every student also takes General Paper. Principal Mathematics is always taken with Sub-ICT." }
+        p("muted small") {
+            +"Sciences: B or better in each subject of the combination. Humanities: C or better. "
+            +"She can only take subjects she took at O' Level, except Economics, which needs C or better in Mathematics. "
+            +"Every student also takes General Paper."
+        }
+        // site.js lists only the combinations her marks qualify her for
+        p("notice small") { id = "uce-eligible"; attributes["hidden"] = "hidden" }
         UaceSection.entries.forEach { section ->
-            p("label mt-sm") { +section.name }
+            p("label mt-sm") { attributes["data-uce-section"] = section.name; +section.label }
             div("combo-options") {
+                attributes["data-uce-section"] = section.name
                 School.combinations.filter { it.section == section }.forEach { c ->
                     label("combo-option") {
                         input(type = InputType.radio, name = "aLevel.combinationCode") {
                             value = c.code
                             checked = state.v("aLevel.combinationCode") == c.code
+                            attributes["data-req"] = Uce.requirements(c).entries.joinToString("|") { "${it.key}:${it.value}" }
                         }
                         span("mono strong-text") { +c.code }
-                        span("muted small") { +"${c.principals.joinToString(", ")} + ${c.subsidiary.label}" }
+                        span("muted small") { +c.subjectsText }
                     }
                 }
             }
         }
         state.e("aLevel.combinationCode")?.let { p("error") { +it } }
+    }
+}
+
+/** A grade A-E, blank until chosen */
+private fun FlowContent.gradeSelect(state: FormState, fieldId: String, fieldName: String, extra: SELECT.() -> Unit) {
+    select("input mono") {
+        id = fieldId; name = fieldName
+        extra()
+        option { value = ""; selected = state.v(fieldName).isEmpty(); +"Choose…" }
+        Uce.levels.forEach { g -> option { value = g; selected = state.v(fieldName) == g; +g } }
     }
 }
 
@@ -368,7 +421,7 @@ fun FlowContent.applicationDonePage(app: Application) {
                     listOf(
                         "Keep your reference number: ${app.id}",
                         "The Admissions Office reviews applications after the closing date",
-                        "If your daughter is admitted, you will receive an SMS and email asking you to pay a commitment fee at the bank by a set date. It is counted toward the first term's school fees and confirms her place",
+                        "If your daughter is admitted, you will receive an SMS and email asking you to pay the commitment fee at the bank by a set date. ${Admissions.COMMITMENT_FEE_POLICY}",
                         "After paying, bring the bank receipt to the school to collect the admission form",
                         "Track the application at any time on the school website (Track application) with this reference and your phone number",
                         "Questions? Call ${School.PHONE}",

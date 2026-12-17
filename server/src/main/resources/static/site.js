@@ -67,6 +67,38 @@
   s.forEach(function(x){x.addEventListener('change',u)});u();
 })();
 
+// S.5 application: lists only the combinations her UCE grades qualify her for (sciences B or better, humanities
+// C or better, Economics needs C or better in Mathematics). The form works without it (all combinations shown);
+// the server checks again.
+(function(){
+  var radios=[].slice.call(document.querySelectorAll('input[data-req]'));var note=document.getElementById('uce-eligible');
+  if(!radios.length||!note)return;
+  var L='ABCDE';
+  function u(){
+    var g={},done=true,opts=0;
+    [].slice.call(document.querySelectorAll('select[data-uce-grade]')).forEach(function(x){
+      if(x.value)g[x.getAttribute('data-uce-grade')]=x.value;else done=false;});
+    [].slice.call(document.querySelectorAll('select[data-uce-opt]')).forEach(function(s){
+      var gr=document.getElementById('uce-opt-grade-'+s.getAttribute('data-uce-opt'));
+      if(s.value&&gr&&gr.value){g[s.value]=gr.value;opts++;}});
+    if(!opts)done=false;
+    if(!done){radios.forEach(function(r){r.parentNode.hidden=false;});note.hidden=false;
+      note.textContent='Choose her grades in all the compulsory subjects and at least one optional subject to see the combinations she qualifies for.';show();return;}
+    var n=0;
+    radios.forEach(function(r){var ok=r.getAttribute('data-req').split('|').every(function(q){var p=q.split(':');var h=g[p[0]];
+      return h&&L.indexOf(h)<=L.indexOf(p[1]);});r.parentNode.hidden=!ok;if(!ok&&r.checked)r.checked=false;if(ok)n++;});
+    note.hidden=false;
+    note.textContent=n?'She qualifies for '+n+' combination'+(n>1?'s':'')+'. Choose the one for this application.':'With these results she does not qualify for any combination online. Please contact the school\'s Admissions Office.';
+    show();
+  }
+  function show(){[].slice.call(document.querySelectorAll('div[data-uce-section]')).forEach(function(d){
+    var any=[].slice.call(d.querySelectorAll('label')).some(function(l){return !l.hidden;});d.hidden=!any;
+    var h=document.querySelector('p[data-uce-section="'+d.getAttribute('data-uce-section')+'"]');if(h)h.hidden=!any;});}
+  [].slice.call(document.querySelectorAll('[data-uce-grade],[data-uce-opt],[data-uce-opt-grade]')).forEach(function(x){
+    x.addEventListener('change',u);});
+  u();
+})();
+
 // Application form: what the parent types is kept on this device, so a dropped connection or a closed page does
 // not lose it. Files and the consent tick are not kept. Cleared once the application is received, after 30 days,
 // or with "Start again".

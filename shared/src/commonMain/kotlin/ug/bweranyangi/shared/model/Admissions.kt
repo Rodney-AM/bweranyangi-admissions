@@ -55,7 +55,11 @@ enum class Residence(val label: String) {
 }
 
 @Serializable
-enum class UaceSection { Sciences, Arts }
+enum class UaceSection(val label: String) {
+    Sciences("Sciences"),
+    /** Stored as "Arts"; shown as Humanities */
+    Arts("Humanities"),
+}
 
 @Serializable
 enum class Subsidiary(val label: String) {
@@ -118,8 +122,11 @@ data class UceResults(
     val centreNumber: String,
     val indexNumber: String,
     val examYear: Int,
-    val aggregate: Int,
-    val division: String,
+    /** Old UCE (before 2024): aggregate and division. Kept for applications made before the new results */
+    val aggregate: Int? = null,
+    val division: String? = null,
+    /** New UCE (competence-based): O' Level subject -> grade A-E as on her result slip (compulsory and optional subjects) */
+    val grades: Map<String, String> = emptyMap(),
 )
 
 /** S.5 subject combination */
@@ -183,8 +190,8 @@ data class Application(
     val createdAt: String,
     val updatedAt: String,
 ) {
-    /** Merit score used for ranking: PLE or UCE aggregate (lower is better). */
-    val score: Int? get() = ple?.aggregate ?: uce?.aggregate ?: walkIn?.aggregate
+    /** Merit score used for ranking (lower is better): PLE aggregate, or for S.5 the UCE levels of her combination (3-15) */
+    val score: Int? get() = ple?.aggregate ?: uce?.let { Uce.score(aLevel?.combinationCode, it.grades) ?: it.aggregate } ?: walkIn?.aggregate
 
     /** Admitted and the commitment fee has been received */
     val placeConfirmed: Boolean get() = status == ApplicationStatus.Admitted && commitmentFee?.received == true

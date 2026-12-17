@@ -103,6 +103,8 @@ import ug.bweranyangi.shared.validation.ApplicationValidator
 private val log = LoggerFactory.getLogger("Bweras")
 
 fun main() {
+    // Dates and times follow Uganda, whatever the host's clock is set to
+    java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(ug.bweranyangi.server.common.SchoolTime.ZONE))
     // Photos uploaded through the website are resized on the server without a screen
     System.setProperty("java.awt.headless", "true")
     val config = AppConfig.fromEnv()
@@ -346,7 +348,7 @@ fun Application.bwerasModule(config: AppConfig) {
         }
         get("/admissions") {
             // Admission dates the school has put in the calendar (recent and coming)
-            val since = java.time.LocalDate.now().minusDays(180).toString()
+            val since = ug.bweranyangi.server.common.SchoolTime.today().minusDays(180).toString()
             val dates = (website.pastEvents() + website.upcomingEvents())
                 .filter { it.category == ug.bweranyangi.shared.website.EventCategory.Admissions && (it.endDate ?: it.date) >= since }
                 .sortedBy { it.date }

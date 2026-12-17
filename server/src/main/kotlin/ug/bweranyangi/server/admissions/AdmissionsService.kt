@@ -33,6 +33,7 @@ import ug.bweranyangi.shared.model.BalanceResult
 import ug.bweranyangi.shared.model.Guardian
 import ug.bweranyangi.shared.model.Learner
 import ug.bweranyangi.shared.model.Streams
+import ug.bweranyangi.shared.school.School
 import ug.bweranyangi.shared.model.WalkInDetails
 import ug.bweranyangi.shared.model.WalkInRequest
 import ug.bweranyangi.shared.model.AdmissionMetrics
@@ -72,7 +73,7 @@ class AdmissionsService(
 
     private val uploadsDir = File(config.dataDir, "uploads").apply { mkdirs() }
 
-    fun today(): SimpleDate = LocalDate.now().let { SimpleDate(it.year, it.monthValue, it.dayOfMonth) }
+    fun today(): SimpleDate = ug.bweranyangi.server.common.SchoolTime.today().let { SimpleDate(it.year, it.monthValue, it.dayOfMonth) }
 
     fun now(): String = Instant.now().toString()
 
@@ -80,7 +81,12 @@ class AdmissionsService(
         "${cls.slug}-${Admissions.INTAKE_YEAR}-" + UUID.randomUUID().toString().replace("-", "").take(8)
 
     /** Validates and stores a new application. Returns the saved application or the validation errors. */
-    fun submit(app: Application, document: UploadedFile?): Pair<Application?, ValidationResult> {
+    fun submit(submitted: Application, document: UploadedFile?): Pair<Application?, ValidationResult> {
+        // The combination's subjects come from the school's own list, whatever the app sent
+        // and her UCE grades are cleaned (capital letters, known subjects only)
+        val app = (submitted.aLevel?.let { a ->
+            School.combination(a.combinationCode)?.let { c -> submitted.copy(aLevel = ug.bweranyangi.shared.model.ALevelChoice(c.code, c.section, c.principals, c.subsidiary)) }
+        } ?: submitted).let { a -> a.uce?.let { u -> a.copy(uce = u.copy(grades = ug.bweranyangi.shared.model.Uce.clean(u.grades))) } ?: a }
         val errors = ApplicationValidator.validate(app, today()).errors.toMutableMap()
         if (document == null || document.bytes.isEmpty()) {
             errors["document"] = if (app.entryClass.isTransfer) "Upload the latest report card" else "Upload the result slip"
@@ -118,7 +124,7 @@ class AdmissionsService(
         }
 
         val storedPath = storeDocument(app.id, document!!)
-        val saved = repo.save(app.copy(documentPath = storedPath, late = settings().isLate(app.entryClass, LocalDate.now().toString())))
+        val saved = repo.save(app.copy(documentPath = storedPath, late = settings().isLate(app.entryClass, ug.bweranyangi.server.common.SchoolTime.today().toString())))
         return saved to ValidationResult(emptyMap())
     }
 
@@ -189,7 +195,7 @@ class AdmissionsService(
         val apps = list(group)
         val admitted = apps.filter { it.status == ApplicationStatus.Admitted }
         val awaiting = admitted.filter { it.commitmentFee?.received != true }
-        val todayIso = LocalDate.now().toString()
+        val todayIso = ug.bweranyangi.server.common.SchoolTime.today().toString()
         return ApplicationStats(
             total = apps.size,
             pendingReview = apps.count { it.status == ApplicationStatus.Submitted || it.status == ApplicationStatus.UnderReview },
@@ -360,7 +366,7 @@ class AdmissionsService(
         if (app.stream != null && hasBed(app, s)) return app
         val others = admittedAll().filter { it.id != app.id }
         val sameClass = others.filter { it.entryClass == app.entryClass }
-        val stream = app.stream ?: run {
+        val stream = app.stream ?: comboStream(app) ?: run {
             val cap = s.capacityFor(app.entryClass)
             val count = sameClass.groupingBy { it.stream }.eachCount()
             val n = Streams.needed(sameClass.size + 1, cap)
@@ -413,6 +419,11 @@ class AdmissionsService(
         return dormitoryReport()
     }
 
+    /** S.5: the stream follows the combination (humanities A, combinations with Biology B, Physics / Mathematics C) */
+    private fun comboStream(app: Application): String? =
+        if (app.entryClass != EntryClass.S5) null
+        else School.combination(app.aLevel?.combinationCode ?: app.walkIn?.combination)?.stream
+
     /** Places every admitted learner still without a stream or a bed (all classes), in admission order */
     fun allocateAllMissing(): Int = EntryClass.entries.sumOf { allocateMissing(it) }
 
@@ -427,6 +438,17 @@ class AdmissionsService(
         val learners = repo.list(listOf(cls))
             .filter { it.status == ApplicationStatus.Admitted }
             .sortedWith(compareBy<Application> { it.score ?: 99 }.thenBy { it.learner.fullName.lowercase() })
+        if (cls == EntryClass.S5) {
+            // S.5 streams follow the combinations, not the numbers
+            var moved = 0
+            val placed = learners.map { a ->
+                val st = comboStream(a) ?: a.stream ?: "A"
+                if (a.stream != st) { moved++; repo.save(a.copy(stream = st, updatedAt = now())) }
+                st
+            }
+            log.info("{} set {} streams by combination: {} learners, {} moved", by.username, cls.label, learners.size, moved)
+            return BalanceResult(cls.label, placed.groupingBy { it }.eachCount().toSortedMap(Streams.order), moved)
+        }
         val n = Streams.needed(learners.size, settings().capacityFor(cls))
         var moved = 0
         val placed = learners.mapIndexed { i, a ->
@@ -474,7 +496,7 @@ class AdmissionsService(
             residence = ug.bweranyangi.shared.model.Residence.Boarding, // full boarding school
             status = ApplicationStatus.UnderReview,
             source = ApplicationSource.WalkIn,
-            late = settings().isLate(r.entryClass, LocalDate.now().toString()),
+            late = settings().isLate(r.entryClass, ug.bweranyangi.server.common.SchoolTime.today().toString()),
             walkIn = WalkInDetails(
                 previousSchool = r.previousSchool.trim(), indexNumber = r.indexNumber.trim().takeIf { it.isNotEmpty() },
                 aggregate = r.aggregate, division = r.division.trim().takeIf { it.isNotEmpty() },
@@ -530,8 +552,8 @@ class AdmissionsService(
     }
 
     private fun dueDate(s: AdmissionSettings): String =
-        s.deadline.takeIf { it.length == 10 && it > LocalDate.now().toString() }
-            ?: LocalDate.now().plusDays(s.daysToPay.coerceIn(1, 120).toLong()).toString()
+        s.deadline.takeIf { it.length == 10 && it > ug.bweranyangi.server.common.SchoolTime.today().toString() }
+            ?: ug.bweranyangi.server.common.SchoolTime.today().plusDays(s.daysToPay.coerceIn(1, 120).toLong()).toString()
 
     /** Records (or undoes) the bank receipt for the commitment fee - this confirms the place */
     fun recordFee(id: String, r: FeeReceiptRequest, by: UserProfile): Application? {
@@ -542,7 +564,7 @@ class AdmissionsService(
             val receipt = r.receiptNumber.trim()
             if (receipt.isEmpty()) throw BadRequestException("Enter the bank receipt / deposit slip number")
             if (r.amountPaidUgx <= 0) throw BadRequestException("Enter the amount paid")
-            if (!Regex("""\d{4}-\d{2}-\d{2}""").matches(r.paidOn) || r.paidOn > LocalDate.now().toString()) {
+            if (!Regex("""\d{4}-\d{2}-\d{2}""").matches(r.paidOn) || r.paidOn > ug.bweranyangi.server.common.SchoolTime.today().toString()) {
                 throw BadRequestException("Enter the date paid (not in the future)")
             }
             // One bank slip pays for one learner: the same receipt number twice is a typing mistake or a reused slip
@@ -653,7 +675,7 @@ class AdmissionsService(
             places = places,
         )
         val classes = EntryClass.entries.map { c -> of(c.label, all.filter { it.entryClass == c }, s.placesFor(c)) }
-        val since = LocalDate.now().minusDays(60).toString()
+        val since = ug.bweranyangi.server.common.SchoolTime.today().minusDays(60).toString()
         val perDay = all.filter { it.createdAt.take(10) >= since }
             .groupBy { it.createdAt.take(10) }
             .toSortedMap()
@@ -738,7 +760,7 @@ class AdmissionsService(
     fun seedDemoSettings() {
         if (transaction(db) { WebItemsTable.selectAll().where { WebItemsTable.id eq settingsId }.count() } > 0) return
         val demo = AdmissionSettings(
-            oLevelFeeUgx = 300_000, aLevelFeeUgx = 300_000, daysToPay = 14,
+            daysToPay = 14,
             bankName = "Example Bank (demo)", accountNumber = "0000000000", branch = "Bushenyi",
         )
         val json = BwerasJson.encodeToString(AdmissionSettings.serializer(), demo)
