@@ -73,7 +73,7 @@ class AdmissionsService(
 
     private val uploadsDir = File(config.dataDir, "uploads").apply { mkdirs() }
 
-    fun today(): SimpleDate = LocalDate.now().let { SimpleDate(it.year, it.monthValue, it.dayOfMonth) }
+    fun today(): SimpleDate = ug.bweranyangi.server.common.SchoolTime.today().let { SimpleDate(it.year, it.monthValue, it.dayOfMonth) }
 
     fun now(): String = Instant.now().toString()
 
@@ -124,7 +124,7 @@ class AdmissionsService(
         }
 
         val storedPath = storeDocument(app.id, document!!)
-        val saved = repo.save(app.copy(documentPath = storedPath, late = settings().isLate(app.entryClass, LocalDate.now().toString())))
+        val saved = repo.save(app.copy(documentPath = storedPath, late = settings().isLate(app.entryClass, ug.bweranyangi.server.common.SchoolTime.today().toString())))
         return saved to ValidationResult(emptyMap())
     }
 
@@ -195,7 +195,7 @@ class AdmissionsService(
         val apps = list(group)
         val admitted = apps.filter { it.status == ApplicationStatus.Admitted }
         val awaiting = admitted.filter { it.commitmentFee?.received != true }
-        val todayIso = LocalDate.now().toString()
+        val todayIso = ug.bweranyangi.server.common.SchoolTime.today().toString()
         return ApplicationStats(
             total = apps.size,
             pendingReview = apps.count { it.status == ApplicationStatus.Submitted || it.status == ApplicationStatus.UnderReview },
@@ -496,7 +496,7 @@ class AdmissionsService(
             residence = ug.bweranyangi.shared.model.Residence.Boarding, // full boarding school
             status = ApplicationStatus.UnderReview,
             source = ApplicationSource.WalkIn,
-            late = settings().isLate(r.entryClass, LocalDate.now().toString()),
+            late = settings().isLate(r.entryClass, ug.bweranyangi.server.common.SchoolTime.today().toString()),
             walkIn = WalkInDetails(
                 previousSchool = r.previousSchool.trim(), indexNumber = r.indexNumber.trim().takeIf { it.isNotEmpty() },
                 aggregate = r.aggregate, division = r.division.trim().takeIf { it.isNotEmpty() },
@@ -552,8 +552,8 @@ class AdmissionsService(
     }
 
     private fun dueDate(s: AdmissionSettings): String =
-        s.deadline.takeIf { it.length == 10 && it > LocalDate.now().toString() }
-            ?: LocalDate.now().plusDays(s.daysToPay.coerceIn(1, 120).toLong()).toString()
+        s.deadline.takeIf { it.length == 10 && it > ug.bweranyangi.server.common.SchoolTime.today().toString() }
+            ?: ug.bweranyangi.server.common.SchoolTime.today().plusDays(s.daysToPay.coerceIn(1, 120).toLong()).toString()
 
     /** Records (or undoes) the bank receipt for the commitment fee - this confirms the place */
     fun recordFee(id: String, r: FeeReceiptRequest, by: UserProfile): Application? {
@@ -564,7 +564,7 @@ class AdmissionsService(
             val receipt = r.receiptNumber.trim()
             if (receipt.isEmpty()) throw BadRequestException("Enter the bank receipt / deposit slip number")
             if (r.amountPaidUgx <= 0) throw BadRequestException("Enter the amount paid")
-            if (!Regex("""\d{4}-\d{2}-\d{2}""").matches(r.paidOn) || r.paidOn > LocalDate.now().toString()) {
+            if (!Regex("""\d{4}-\d{2}-\d{2}""").matches(r.paidOn) || r.paidOn > ug.bweranyangi.server.common.SchoolTime.today().toString()) {
                 throw BadRequestException("Enter the date paid (not in the future)")
             }
             // One bank slip pays for one learner: the same receipt number twice is a typing mistake or a reused slip
@@ -675,7 +675,7 @@ class AdmissionsService(
             places = places,
         )
         val classes = EntryClass.entries.map { c -> of(c.label, all.filter { it.entryClass == c }, s.placesFor(c)) }
-        val since = LocalDate.now().minusDays(60).toString()
+        val since = ug.bweranyangi.server.common.SchoolTime.today().minusDays(60).toString()
         val perDay = all.filter { it.createdAt.take(10) >= since }
             .groupBy { it.createdAt.take(10) }
             .toSortedMap()

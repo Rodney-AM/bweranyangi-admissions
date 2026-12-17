@@ -168,12 +168,12 @@ class WebsiteService(private val db: Database, private val config: AppConfig) {
     }?.takeIf { it.published }
 
     fun upcomingEvents(): List<SchoolEvent> {
-        val today = LocalDate.now().toString()
+        val today = ug.bweranyangi.server.common.SchoolTime.today().toString()
         return list(Kind.EVENT, SchoolEvent.serializer()).filter { (it.endDate ?: it.date) >= today }.sortedBy { it.date }
     }
 
     fun pastEvents(): List<SchoolEvent> {
-        val today = LocalDate.now().toString()
+        val today = ug.bweranyangi.server.common.SchoolTime.today().toString()
         return list(Kind.EVENT, SchoolEvent.serializer()).filter { (it.endDate ?: it.date) < today }.take(20)
     }
 

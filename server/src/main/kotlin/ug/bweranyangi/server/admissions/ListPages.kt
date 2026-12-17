@@ -101,7 +101,7 @@ object ListBuilder {
                     ListOnly.All -> true
                     ListOnly.Confirmed -> a.placeConfirmed
                     ListOnly.Unpaid -> !a.placeConfirmed
-                    ListOnly.Overdue -> !a.placeConfirmed && (a.commitmentFee?.dueDate ?: "9999") < LocalDate.now().toString()
+                    ListOnly.Overdue -> !a.placeConfirmed && (a.commitmentFee?.dueDate ?: "9999") < ug.bweranyangi.server.common.SchoolTime.today().toString()
                     ListOnly.NotReported -> a.placeConfirmed && a.reportedAt == null
                     ListOnly.Reported -> a.reported
                 }
@@ -159,7 +159,7 @@ object ListBuilder {
         return ListDoc(
             heading = heading,
             scope = scope,
-            printedLine = "Printed ${LocalDate.now().format(DateTimeFormatter.ofPattern("d MMM yyyy"))} by ${user.fullName}",
+            printedLine = "Printed ${ug.bweranyangi.server.common.SchoolTime.today().format(DateTimeFormatter.ofPattern("d MMM yyyy"))} by ${user.fullName}",
             columns = o.columns,
             layout = ListLayout.of(o.columns),
             groups = groups.map { (title, list) ->
@@ -225,7 +225,7 @@ fun Route.admissionLists(service: AdmissionsService, followUp: FollowUpService) 
             ?: return@get call.respondText("This link has expired. Go back to the admissions dashboard and open the report again.", ContentType.Text.Plain, HttpStatusCode.Unauthorized)
         val report = followUp.report()
         val excel = call.request.queryParameters["format"] == "xlsx"
-        val name = "admissions-report-${report.intakeYear}-${LocalDate.now()}." + if (excel) "xlsx" else "pdf"
+        val name = "admissions-report-${report.intakeYear}-${ug.bweranyangi.server.common.SchoolTime.today()}." + if (excel) "xlsx" else "pdf"
         call.response.header(HttpHeaders.ContentDisposition, ContentDisposition.Attachment.withParameter(ContentDisposition.Parameters.FileName, name).toString())
         if (excel) call.respondBytes(ReportExport.xlsx(report, user.fullName), ContentType("application", "vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
         else call.respondBytes(ReportExport.pdf(report, user.fullName), ContentType.Application.Pdf)
@@ -242,7 +242,7 @@ fun Route.admissionLists(service: AdmissionsService, followUp: FollowUpService) 
         val doc = ListBuilder.build(service.admittedAll(), service.settings(), options, user)
 
         val base = "/staff/lists?" + options.toQuery() + "&t=" + call.request.queryParameters["t"]
-        val fileName = (doc.heading + " " + (options.classLabel ?: "all classes") + " " + LocalDate.now())
+        val fileName = (doc.heading + " " + (options.classLabel ?: "all classes") + " " + ug.bweranyangi.server.common.SchoolTime.today())
             .replace(Regex("[^A-Za-z0-9.]+"), "-").trim('-').lowercase()
 
         suspend fun download(bytes: ByteArray, ext: String, type: ContentType) {
