@@ -212,6 +212,14 @@ class BwerasApi(
     suspend fun duplicates(group: ApplicantGroup): Map<String, List<ug.bweranyangi.shared.model.DuplicateHint>> =
         cached("duplicates/${group.query}") { client.get("$api/applications/duplicates") { parameter("group", group.query); auth() } }
 
+    /** Who changed an application, when, and what (newest first) */
+    suspend fun applicationHistory(id: String): List<ug.bweranyangi.shared.model.HistoryEntry> =
+        client.get("$api/applications/$id/history") { auth() }.orThrow().body()
+
+    /** Who changed the admission settings (Director of Studies) */
+    suspend fun settingsHistory(): List<ug.bweranyangi.shared.model.HistoryEntry> =
+        client.get("$api/admission-settings/history") { auth() }.orThrow().body()
+
     suspend fun waitingList(group: ApplicantGroup): ug.bweranyangi.shared.model.WaitingListView =
         client.get("$api/applications/waiting-list") { parameter("group", group.query); auth() }.orThrow().body()
 

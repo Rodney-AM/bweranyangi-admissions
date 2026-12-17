@@ -299,6 +299,12 @@ def lists():
     for fmt, magic in [("pdf", b"%PDF"), ("xlsx", b"PK")]:
         r = requests.get(B + f"/staff/admissions-report?format={fmt}&t={t}")
         check("Report", f"Report downloads as {fmt.upper()}", r.status_code == 200 and r.content[:len(magic)] == magic)
+    h = requests.get(f"{API}/{state['a1']}/history", headers=off)
+    hist = h.json() if h.status_code == 200 else []
+    check("Office", "Change history: each change with who, when, and before and after",
+          hist and hist[-1]["action"] == "Application received" and any("Admitted" in e["action"] and e["by"].endswith("(admissions)") for e in hist), [e["action"] for e in hist][:4])
+    hs = requests.get(B + "/health").json()
+    check("Security", "The health check reports the database and disk (for an uptime monitor)", hs.get("status") == "ok" and hs.get("database") is True and hs.get("diskFreeMb", 0) > 0, hs)
     d = requests.get(f"{API}/{state['a1']}/document", headers=off)
     check("Office", "Office opens the parent's uploaded result slip", d.status_code == 200 and d.content[:4] == b"%PDF")
 
@@ -313,6 +319,10 @@ def settings():
     check("Security", "Admissions officer cannot change the fee settings", r.status_code == 403, r.status_code)
     r = requests.post(B + "/api/v1/admission-settings", headers=dos, json=s2)
     back = requests.get(B + "/api/v1/admission-settings", headers=dos).json()["settings"]
+    sh = requests.get(B + "/api/v1/admission-settings/history", headers=dos).json()
+    check("Settings", "Settings history shows who changed what", sh and sh[0]["by"].endswith("(dos)") and any(c["label"] == "Reminder days before the deadline" for c in sh[0]["changes"]), sh[:1])
+    r2 = requests.get(B + "/api/v1/admission-settings/history", headers=off)
+    check("Security", "Only the Director of Studies sees the settings history", r2.status_code == 403, r2.status_code)
     check("Settings", "Director of Studies saves fees, reminders and reporting dates", r.status_code == 200 and back["reminderDaysBefore"] == 4 and back["reportingDates"].get("S.1") == "2027-02-08", r.text[:150])
     t = requests.get(B + f"/api/v1/public/applications/{state['a1']}?phone=0772900901").json()
     check("Tracking", "Tracking page shows the reporting date and what to bring", t.get("reporting", {}).get("date") == "2027-02-08" and t["reporting"]["whatToBring"])

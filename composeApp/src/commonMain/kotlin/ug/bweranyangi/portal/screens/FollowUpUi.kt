@@ -677,3 +677,54 @@ private fun SimpleTable(head: List<String>, rows: List<List<String>>, boldLast: 
         }
     }
 }
+
+// ---------------------------------------------------------------- change history
+
+/**
+ * "Change history": who changed this application (or the settings), when, and each field before and after.
+ * Opened on request; [reloadKey] reloads it after a change.
+ */
+@Composable
+fun ChangeHistorySection(title: String, reloadKey: Any?, load: suspend () -> List<ug.bweranyangi.shared.model.HistoryEntry>) {
+    var open by remember { mutableStateOf(false) }
+    var entries by remember { mutableStateOf<List<ug.bweranyangi.shared.model.HistoryEntry>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(open, reloadKey) {
+        if (open) try { entries = load(); error = null } catch (e: Throwable) { error = friendlyError(e) }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = Brand.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(if (open) "Hide" else "Show", color = Brand.Navy900, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+        if (!open) return@Column
+        error?.let { Text(it, color = Brand.Err, fontSize = 12.sp) }
+        val list = entries
+        if (list == null && error == null) Text("Loading…", color = Ws.Soft, fontSize = 12.sp)
+        if (list != null && list.isEmpty()) Text("No changes recorded yet.", color = Ws.Soft, fontSize = 12.sp)
+        list?.forEach { h ->
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.dp, Ws.Line, RoundedCornerShape(8.dp)).padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(h.action, color = Brand.Navy900, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("${historyTime(h.at)} - ${h.by}", color = Ws.Soft, fontSize = 12.sp)
+                h.changes.forEach { c ->
+                    Text(
+                        "${c.label}: ${c.before ?: "(none)"}  →  ${c.after ?: "(none)"}",
+                        color = Ws.Ink, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** "15 Dec 2026, 10:42" in Kampala time from a UTC timestamp */
+private fun historyTime(iso: String): String = runCatching {
+    val date = iso.take(10)
+    val h = iso.substring(11, 13).toInt() + 3
+    val m = iso.substring(14, 16)
+    // Past midnight in Kampala: the next day (rare; shown with the UTC date otherwise)
+    if (h < 24) "${ParentMessages.prettyDate(date)}, ${h.toString().padStart(2, '0')}:$m" else "${ParentMessages.prettyDate(date)} ${iso.substring(11, 16)} UTC"
+}.getOrDefault(iso)

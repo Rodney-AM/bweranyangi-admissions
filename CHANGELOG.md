@@ -1,5 +1,17 @@
 # Changelog - Website & Online Admissions edition
 
+## 2026-12-15 (4) - Admissions: alerts, two-step sign-in, change history
+- Alerts: the server checks itself every 10 minutes and sends an SMS and email when the database does not answer,
+  disk space is low (under 1 GB), there are many errors, or SMS to parents keep failing (by email). At most every
+  6 hours per problem, then "Back to normal". Contacts: BWERAS_ALERT_PHONES / BWERAS_ALERT_EMAILS, or the Director of
+  Studies' phone. /health now reports the database, disk and errors for an outside uptime monitor (docs/ALERTS.md).
+- Two-step sign-in for the Director of Studies on the live site: after the password, a 6-digit code from an
+  authenticator app (set up once from a QR code; 10 one-time recovery codes). Wrong codes count towards the
+  lock-out. BWERAS_RESET_TWO_STEP=<username> clears it if the phone and codes are lost. Not in demo mode.
+  New database columns (Flyway V15).
+- Change history: every saved change to an application (and to the admission settings) is recorded with who, when,
+  and each field before and after; shown on the record and in Fees & settings. New table (Flyway V14).
+
 ## 2026-12-15 (3) - Admissions: safer on busy days
 - Admission numbers: decisions are made one at a time, so two staff admitting at the same moment never get the same
   number (or the same last place or bed). The next number is one more than the highest given, so a released number

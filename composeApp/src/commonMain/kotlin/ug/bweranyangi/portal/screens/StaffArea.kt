@@ -460,6 +460,7 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
                     }
                 }
                 OtherMessages(app)
+                ChangeHistorySection("Change history", app.updatedAt) { api.applicationHistory(app.id) }
             },
         )
     }
@@ -1698,6 +1699,8 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
             ) { Text(if (busy) "Saving…" else "Save settings") }
             if (s.isComplete) OutlinedButton(shape = Ws.Btn, border = Ws.BtnBorder, onClick = onClose) { Text("Close", color = Brand.Navy900) }
         }
+        HorizontalDivider(color = Brand.Navy100)
+        ChangeHistorySection("Settings history: who changed fees, deadlines, places and bank details", s) { api.settingsHistory() }
     }
 }
 
