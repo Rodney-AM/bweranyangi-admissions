@@ -123,7 +123,7 @@ class HealthWatch(
             "${errors.size} errors in the last hour. Latest: ${errors.lastOrNull()?.take(80) ?: "-"}",
         )
         val backup = backupState()?.problem
-        consider("backup", backup != null, "${backup ?: ""}. Open the Cloud Run job ${'"'}bweras-backup${'"'} in Google Cloud to see why.", emailOnly = false)
+        consider("backup", backup != null, "${backup ?: ""}. Open the backup job (Google Cloud > Cloud Run > Jobs) to see why.", emailOnly = false)
         consider("sms", sms.enabled && SmsHealth.failingSince(clock().minusSeconds(3600)),
             "SMS to parents have been failing for the last hour (${SmsHealth.lastError ?: "no answer from the provider"}). Check the Africa's Talking account balance.",
             emailOnly = true)
