@@ -1,5 +1,12 @@
 # Changelog - Website & Online Admissions edition
 
+## 2026-12-14 - Security improvements
+- Sign-in keys: the database now keeps only a SHA-256 fingerprint of each key, so a copy of the database cannot be
+  used to sign in. Existing sessions keep working and are switched over the first time they are used.
+- Content-Security-Policy on every page: only the site's own scripts run. The S.1 aggregate and C4 check moved from
+  the page into /static/site.js, and the portal's start-up script into boot.js.
+- New docs/SECURITY.md; tests in SecurityTest.
+
 ## 2026-12-13 (5) - The parent's phone is no longer called a Mobile Money number
 - The application form (website, basic form and office app) now asks for the parent's "Phone number". The school is
   paid only into its Stanbic Bank and Jubilee SACCO accounts and has no mobile money numbers.

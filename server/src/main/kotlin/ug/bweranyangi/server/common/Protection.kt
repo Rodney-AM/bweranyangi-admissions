@@ -72,14 +72,51 @@ object PublicLimits {
     const val BUSY_MESSAGE = "Too many attempts from this connection. Please wait a few minutes and try again, or call the school."
 }
 
+/**
+ * Content-Security-Policy: which sources a page may load. Every page may load only the school's own scripts, so a
+ * script slipped into a page (for example through text someone typed) does not run. The portal's WebAssembly needs
+ * 'wasm-unsafe-eval'; Google Fonts and the Google Maps embed on the contact page are the only outside sources.
+ */
+object ContentPolicy {
+    private const val COMMON = "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+        "font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob:; " +
+        "connect-src 'self'; frame-src 'self' https://www.google.com; worker-src 'self' blob:; object-src 'none'; " +
+        "base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+
+    /** Every page: only scripts from the site itself, never inline */
+    const val STRICT = "$COMMON; script-src 'self' 'wasm-unsafe-eval'"
+
+    /** The portal app (Compose for Web): its generated JavaScript glue needs eval; inline scripts stay forbidden */
+    const val PORTAL = "$COMMON; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'"
+
+    /** Staff-only and demo pages that still carry their script in the page itself */
+    const val INLINE = "$COMMON; script-src 'self' 'unsafe-inline'"
+
+    /** Pages whose script is written into the page: the gate scanner and pass check, printable lists, the demo outbox */
+    private val inlinePaths = listOf("/gate-kiosk", "/pass/", "/staff/lists", "/demo/messages")
+
+    fun forPath(path: String): String = when {
+        inlinePaths.any { path == it || path.startsWith(it) } -> INLINE
+        path == "/portal" || path.startsWith("/portal/") -> PORTAL
+        else -> STRICT
+    }
+
+    /** Only the gate scanner page may ask for the camera (to read QR passes) */
+    fun permissionsForPath(path: String): String =
+        if (path == "/gate-kiosk") "camera=(self), microphone=(), geolocation=(), payment=()"
+        else "camera=(), microphone=(), geolocation=(), payment=()"
+}
+
 /** Standard browser protections on every response */
 fun securityHeaders(httpsSite: Boolean) = createApplicationPlugin("SecurityHeaders") {
     onCall { call ->
         val h = call.response.headers
+        val path = call.request.local.uri.substringBefore('?')
         h.append("X-Content-Type-Options", "nosniff")
         h.append("Referrer-Policy", "strict-origin-when-cross-origin")
         h.append("X-Frame-Options", "SAMEORIGIN")
-        h.append("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+        h.append("Permissions-Policy", ContentPolicy.permissionsForPath(path))
+        h.append("Content-Security-Policy", ContentPolicy.forPath(path))
         if (httpsSite) h.append("Strict-Transport-Security", "max-age=31536000")
     }
 }
