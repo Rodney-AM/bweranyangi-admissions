@@ -82,6 +82,10 @@ object ApplicationValidator {
                 app.ple?.let { validatePle(it, today, e) } ?: e.put("ple", "PLE results are required for S.1")
             app.entryClass == EntryClass.S5 -> {
                 app.uce?.let { validateUce(it, app.aLevel?.combinationCode, today, e) } ?: e.put("uce", "UCE results are required for S.5")
+                app.returning?.let { r ->
+                    if (r.admissionNumber.isBlank()) e["uce.ownAdmission"] = "Enter her Bweranyangi admission number (on her report card or school ID)"
+                    else if (r.admissionNumber.length > 30) e["uce.ownAdmission"] = "The admission number is too long"
+                }
                 app.aLevel?.let { validateALevel(it, e) } ?: run { if ("aLevel.combinationCode" !in e) e["aLevel.combinationCode"] = "Choose a subject combination" }
             }
             else -> app.transfer?.let { validateTransfer(it, app.entryClass, e) }

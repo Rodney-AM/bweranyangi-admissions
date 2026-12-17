@@ -4,6 +4,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.PartData
 import io.ktor.http.content.forEachPart
 import io.ktor.server.request.receiveMultipart
+import io.ktor.server.request.receiveParameters
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
@@ -29,6 +30,19 @@ import ug.bweranyangi.shared.validation.ApplicationValidator
  * submit an application (no application fee) and track it. No staff token required.
  */
 fun Route.publicApi(service: AdmissionsService, config: AppConfig) {
+    // Africa's Talking calls this for each SMS with its delivery report. The secret key in the address keeps others out;
+    // without a key set up on the server the address does not exist. Always answers 200 so the provider does not resend.
+    post("/api/v1/sms/delivery/{key}") {
+        val key = config.smsCallbackKey
+        val given = call.parameters["key"].orEmpty()
+        if (key == null || !java.security.MessageDigest.isEqual(key.toByteArray(), given.toByteArray())) {
+            return@post call.respond(HttpStatusCode.NotFound, ApiError("Not found"))
+        }
+        val p = call.receiveParameters()
+        service.recordDelivery(p["id"].orEmpty(), p["status"].orEmpty(), p["failureReason"])
+        call.respond(HttpStatusCode.OK, mapOf("ok" to true))
+    }
+
     route("/api/v1/public/applications") {
 
         post {

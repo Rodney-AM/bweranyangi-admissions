@@ -358,6 +358,16 @@ private fun GradeSelect(index: Int, v: (String) -> String, set: (String, String)
 
 @Composable
 private fun UceStep(compact: Boolean, v: (String) -> String, set: (String, String) -> Unit, errors: Map<String, String>) {
+    SectionTitle("Is she in S.4 at Bweranyangi now?")
+    listOf("yes" to "Yes, she is in S.4 at Bweranyangi", "" to "No, she is at another school").forEach { (value, text) ->
+        Row(Modifier.fillMaxWidth().clickable { set(Keys.OWN_STUDENT, value) }, verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(v(Keys.OWN_STUDENT) == value, { set(Keys.OWN_STUDENT, value) }, colors = RadioButtonDefaults.colors(selectedColor = Brand.Crimson))
+            Text(text, color = Brand.Navy900, fontSize = 14.sp)
+        }
+    }
+    if (v(Keys.OWN_STUDENT) == "yes") {
+        FormField("Her Bweranyangi admission number", v(Keys.OWN_ADMISSION), { set(Keys.OWN_ADMISSION, it) }, errors[Keys.OWN_ADMISSION], placeholder = "As on her report card")
+    }
     SectionTitle("Uganda Certificate of Education (UCE) results")
     FormField("O' Level school", v(Keys.UCE_SCHOOL), { set(Keys.UCE_SCHOOL, it) }, errors[Keys.UCE_SCHOOL])
     FieldPair(
@@ -379,7 +389,7 @@ private fun UceStep(compact: Boolean, v: (String) -> String, set: (String, Strin
             { m -> if (pair.size > 1) SelectField(Uce.compulsory[pair[1]], gradeOptions, v(Keys.uceGrade(pair[1])), { x -> set(Keys.uceGrade(pair[1]), x) }, m) },
         )
     }
-    Text("Optional subjects she took (one or two)", color = Brand.Crimson, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+    Text("Optional subjects she took (one to three)", color = Brand.Crimson, fontWeight = FontWeight.Bold, fontSize = 13.sp)
     repeat(Uce.MAX_ELECTIVES) { j ->
         FieldPair(
             compact,

@@ -87,6 +87,8 @@ fun FlowContent.basicNotice() {
         strong { +"Basic version: " }
         +"this simple form works on every phone. "
         strong { +"There is no application fee." }
+        +" "
+        a(HOW_TO_APPLY_GUIDE) { attributes["download"] = "Bweranyangi-how-to-apply.pdf"; +"Step-by-step guide (PDF)" }
     }
 }
 
@@ -238,6 +240,20 @@ private fun FlowContent.pleSection(state: FormState) {
 
 private fun FlowContent.uceSection(state: FormState) {
     fieldSet {
+        legend { +"Is she in S.4 at Bweranyangi now?" }
+        div("combo-options") {
+            listOf("yes" to "Yes, she is in S.4 at Bweranyangi", "" to "No, she is at another school").forEach { (v, text) ->
+                label("combo-option") {
+                    input(type = InputType.radio, name = "uce.ownStudent") { value = v; checked = state.v("uce.ownStudent") == v }
+                    span { +text }
+                }
+            }
+        }
+        div("fields") {
+            textField(state, "uce.ownAdmission", "Her Bweranyangi admission number (only if yes)", required = false, placeholder = "As on her report card", mono = true)
+        }
+    }
+    fieldSet {
         legend { +"Uganda Certificate of Education (UCE) results" }
         p("muted small") { +"Online applications take the new UCE results (${Uce.FIRST_NEW_YEAR} or later). For older results please contact the Admissions Office." }
         div("fields") {
@@ -260,7 +276,7 @@ private fun FlowContent.uceSection(state: FormState) {
                     }
                 }
             }
-            p("label mt-sm") { +"Optional subjects she took (one or two)" }
+            p("label mt-sm") { +"Optional subjects she took (one to three)" }
             div("grades") {
                 repeat(Uce.MAX_ELECTIVES) { j ->
                     div("field") {

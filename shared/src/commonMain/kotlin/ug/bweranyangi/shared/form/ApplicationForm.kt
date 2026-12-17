@@ -56,6 +56,9 @@ object ApplicationForm {
         fun uceOptSubject(j: Int) = "uce.opt.$j.subject"
         fun uceOptGrade(j: Int) = "uce.opt.$j.grade"
         const val UCE_GRADES = "uce.grades"
+        /** "yes" when she is in S.4 at Bweranyangi now, and her admission number */
+        const val OWN_STUDENT = "uce.ownStudent"
+        const val OWN_ADMISSION = "uce.ownAdmission"
         const val COMBINATION = "aLevel.combinationCode"
 
         const val T_SCHOOL = "transfer.currentSchool"
@@ -146,12 +149,16 @@ object ApplicationForm {
                 grades = Ple.subjects.mapIndexed { i, subject -> subject to s(Keys.pleGrade(i)) }.toMap(),
             ) else null,
             uce = if (cls == EntryClass.S5) UceResults(
-                previousSchool = s(Keys.UCE_SCHOOL),
+                // A Bweranyangi girl's O' Level school is Bweranyangi
+                previousSchool = s(Keys.UCE_SCHOOL).ifEmpty { if (s(Keys.OWN_STUDENT) == "yes") School.NAME else "" },
                 centreNumber = s(Keys.UCE_CENTRE).uppercase(),
                 indexNumber = s(Keys.UCE_INDEX).uppercase(),
                 examYear = s(Keys.UCE_YEAR).toIntOrNull() ?: 0,
                 grades = uceGrades(f),
             ) else null,
+            returning = if (cls == EntryClass.S5 && s(Keys.OWN_STUDENT) == "yes") {
+                ug.bweranyangi.shared.model.ReturningStudent(s(Keys.OWN_ADMISSION).uppercase().replace(Regex("\\s+"), ""))
+            } else null,
             aLevel = if (cls == EntryClass.S5 && combo != null) {
                 ALevelChoice(combo.code, combo.section, combo.principals, combo.subsidiary)
             } else null,

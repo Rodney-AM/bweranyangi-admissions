@@ -27,6 +27,8 @@ data class HealthReport(
     val diskFreeMb: Long,
     val errorsLastHour: Int,
     val problems: List<String> = emptyList(),
+    /** The nightly backups and the weekly test restore, e.g. "last backup 5 h ago; test restore OK on 2026-12-14" */
+    val backups: String? = null,
 )
 
 /**
@@ -34,7 +36,8 @@ data class HealthReport(
  * - the disk is filling up (uploaded result slips, the database),
  * - the database does not answer,
  * - many errors in a short time,
- * - SMS keep failing (told by email, as SMS may be the thing that is down).
+ * - SMS keep failing (told by email, as SMS may be the thing that is down),
+ * - the nightly backup has not run for a day and a half, or the weekly test restore failed or stopped.
  * Each kind of alert is sent at most once every [REPEAT_HOURS] hours, and "back to normal" once it clears.
  *
  * A server cannot report that it is switched off: for that, an uptime monitor outside (UptimeRobot, free) checks
@@ -61,12 +64,52 @@ class HealthWatch(
         val dbOk = runCatching { transaction(db) { exec("SELECT 1") { it.next() } } }.isSuccess
         val freeMb = runCatching { diskFree() / (1024 * 1024) }.getOrDefault(-1)
         val errors = ErrorCounter.since(clock().minusSeconds(3600))
+        val backup = backupState()
         val problems = buildList {
             if (!dbOk) add("The database does not answer")
             if (freeMb in 0 until DISK_LOW_MB) add("Only $freeMb MB of disk space left")
             if (errors.size >= ERRORS_PER_HOUR) add("${errors.size} errors in the last hour")
+            backup?.problem?.let { add(it) }
         }
-        return HealthReport(if (problems.isEmpty()) "ok" else "attention", dbOk, freeMb, errors.size, problems)
+        return HealthReport(if (problems.isEmpty()) "ok" else "attention", dbOk, freeMb, errors.size, problems, backup?.summary)
+    }
+
+    /** What the nightly backup job left in the backups folder; null when this server cannot see it */
+    data class BackupState(val summary: String, val problem: String?)
+
+    fun backupState(): BackupState? {
+        val dir = config.backupDir?.let(::File)?.takeIf { it.isDirectory } ?: return null
+        val now = clock()
+        val backups = dir.listFiles { f -> f.name.startsWith("bweras-") && f.name.endsWith(".sql.gz") }.orEmpty()
+        val newest = backups.maxOfOrNull { it.lastModified() }
+        val oldest = backups.minOfOrNull { it.lastModified() }
+        val check = File(dir, "restore-check.txt").takeIf { it.isFile }
+        val checkLine = check?.let { runCatching { it.readText().trim() }.getOrNull() }.orEmpty()
+        fun hoursSince(ms: Long) = (now.toEpochMilli() - ms) / 3_600_000
+        val backupHours = newest?.let(::hoursSince)
+        val checkDays = check?.lastModified()?.let { hoursSince(it) / 24 }
+        val restoreOk = checkLine.split(' ').getOrNull(1) == "OK"
+        val summary = buildString {
+            append(if (backupHours == null) "no backup yet" else "last backup $backupHours h ago")
+            append("; ")
+            append(
+                when {
+                    check == null -> "no test restore yet"
+                    restoreOk -> "test restore OK on ${checkLine.substringBefore(' ')}" +
+                        (Regex("applications=(\\d+)").find(checkLine)?.let { " (${it.groupValues[1]} applications)" } ?: "")
+                    else -> "last test restore FAILED on ${checkLine.substringBefore(' ')}"
+                },
+            )
+        }
+        val problem = when {
+            backupHours == null -> null // the backup job has not been set up on this server
+            backupHours > BACKUP_MAX_HOURS -> "No database backup for ${backupHours / 24} days (the last was $backupHours hours ago)"
+            check != null && !restoreOk -> "The weekly test restore of the backup failed: ${checkLine.substringAfter(' ').take(120)}"
+            check != null && checkDays != null && checkDays > RESTORE_MAX_DAYS -> "No test restore of the backup for $checkDays days"
+            check == null && oldest != null && hoursSince(oldest) / 24 > RESTORE_MAX_DAYS -> "The backups have never been test-restored"
+            else -> null
+        }
+        return BackupState(summary, problem)
     }
 
     /** One check (every 10 minutes from Main) */
@@ -79,6 +122,8 @@ class HealthWatch(
             "errors", errors.size >= ERRORS_PER_HOUR,
             "${errors.size} errors in the last hour. Latest: ${errors.lastOrNull()?.take(80) ?: "-"}",
         )
+        val backup = backupState()?.problem
+        consider("backup", backup != null, "${backup ?: ""}. Open the Cloud Run job ${'"'}bweras-backup${'"'} in Google Cloud to see why.", emailOnly = false)
         consider("sms", sms.enabled && SmsHealth.failingSince(clock().minusSeconds(3600)),
             "SMS to parents have been failing for the last hour (${SmsHealth.lastError ?: "no answer from the provider"}). Check the Africa's Talking account balance.",
             emailOnly = true)
@@ -121,6 +166,10 @@ class HealthWatch(
         const val DISK_LOW_MB = 1024L
         const val ERRORS_PER_HOUR = 20
         const val REPEAT_HOURS = 6L
+        /** The backup runs nightly: a day and a half without one means it stopped */
+        const val BACKUP_MAX_HOURS = 36L
+        /** The test restore runs weekly */
+        const val RESTORE_MAX_DAYS = 9L
     }
 }
 
