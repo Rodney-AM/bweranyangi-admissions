@@ -9,6 +9,7 @@ import ug.bweranyangi.shared.model.Ple
 import ug.bweranyangi.shared.model.PleResults
 import ug.bweranyangi.shared.model.Residence
 import ug.bweranyangi.shared.model.TransferDetails
+import ug.bweranyangi.shared.model.Uce
 import ug.bweranyangi.shared.model.UceResults
 import ug.bweranyangi.shared.school.Admissions
 import ug.bweranyangi.shared.school.School
@@ -49,8 +50,9 @@ object ApplicationForm {
         const val UCE_CENTRE = "uce.centreNumber"
         const val UCE_INDEX = "uce.indexNumber"
         const val UCE_YEAR = "uce.examYear"
-        const val UCE_AGGREGATE = "uce.aggregate"
-        const val UCE_DIVISION = "uce.division"
+        /** Level (A-E, blank = not taken) in [Uce.subjects] number i */
+        fun uceGrade(i: Int) = "uce.grade.$i"
+        const val UCE_GRADES = "uce.grades"
         const val COMBINATION = "aLevel.combinationCode"
 
         const val T_SCHOOL = "transfer.currentSchool"
@@ -76,7 +78,6 @@ object ApplicationForm {
             }
             EntryClass.S5 -> {
                 put(Keys.UCE_YEAR, (currentYear - 1).toString())
-                put(Keys.UCE_DIVISION, "1")
             }
             else -> put(Keys.T_CLASS, cls.previousClass)
         }
@@ -136,8 +137,9 @@ object ApplicationForm {
                 centreNumber = s(Keys.UCE_CENTRE).uppercase(),
                 indexNumber = s(Keys.UCE_INDEX).uppercase(),
                 examYear = s(Keys.UCE_YEAR).toIntOrNull() ?: 0,
-                aggregate = s(Keys.UCE_AGGREGATE).toIntOrNull() ?: 0,
-                division = s(Keys.UCE_DIVISION),
+                grades = Uce.subjects.mapIndexedNotNull { i, subject ->
+                    s(Keys.uceGrade(i)).uppercase().takeIf { it in Uce.levels }?.let { subject to it }
+                }.toMap(),
             ) else null,
             aLevel = if (cls == EntryClass.S5 && combo != null) {
                 ALevelChoice(combo.code, combo.section, combo.principals, combo.subsidiary)

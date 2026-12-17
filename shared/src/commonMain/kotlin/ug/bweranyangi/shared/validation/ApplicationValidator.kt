@@ -9,6 +9,7 @@ import ug.bweranyangi.shared.model.Ple
 import ug.bweranyangi.shared.model.PleResults
 import ug.bweranyangi.shared.model.Subsidiary
 import ug.bweranyangi.shared.model.TransferDetails
+import ug.bweranyangi.shared.model.Uce
 import ug.bweranyangi.shared.model.UceResults
 import ug.bweranyangi.shared.school.School
 
@@ -80,7 +81,7 @@ object ApplicationValidator {
             app.entryClass == EntryClass.S1 ->
                 app.ple?.let { validatePle(it, today, e) } ?: e.put("ple", "PLE results are required for S.1")
             app.entryClass == EntryClass.S5 -> {
-                app.uce?.let { validateUce(it, today, e) } ?: e.put("uce", "UCE results are required for S.5")
+                app.uce?.let { validateUce(it, app.aLevel?.combinationCode, today, e) } ?: e.put("uce", "UCE results are required for S.5")
                 app.aLevel?.let { validateALevel(it, e) } ?: e.put("aLevel.combinationCode", "Choose a subject combination")
             }
             else -> app.transfer?.let { validateTransfer(it, app.entryClass, e) }
@@ -130,14 +131,21 @@ object ApplicationValidator {
         else Ple.onlineLimitMessage(p.grades)?.let { e["ple.grades"] = it }
     }
 
-    private fun validateUce(u: UceResults, today: SimpleDate, e: MutableMap<String, String>) {
+    private fun validateUce(u: UceResults, combination: String?, today: SimpleDate, e: MutableMap<String, String>) {
         if (u.previousSchool.trim().length < 3) e["uce.previousSchool"] = "O' Level school name is required"
         if (!unebCentre.matches(u.centreNumber.trim().uppercase())) e["uce.centreNumber"] = "UNEB centre number looks like U0001"
         if (!uceIndex.matches(u.indexNumber.trim().uppercase())) e["uce.indexNumber"] = "UCE index number looks like U0001/001"
         else if (!u.indexNumber.uppercase().startsWith(u.centreNumber.trim().uppercase() + "/")) e["uce.indexNumber"] = "Index number must begin with the centre number"
-        if (u.examYear !in 2020..today.year) e["uce.examYear"] = "UCE year must be between 2020 and ${today.year}"
-        if (u.aggregate !in 8..72) e["uce.aggregate"] = "UCE aggregate (best 8) is between 8 and 72"
-        if (u.division !in listOf("1", "2", "3", "4")) e["uce.division"] = "Select the UCE division"
+        if (u.examYear !in Uce.FIRST_NEW_YEAR..today.year) {
+            e["uce.examYear"] = if (u.examYear in 1990 until Uce.FIRST_NEW_YEAR) {
+                "Online applications take the new UCE results (${Uce.FIRST_NEW_YEAR} or later). For older results please contact the school's Admissions Office"
+            } else "UCE year must be between ${Uce.FIRST_NEW_YEAR} and ${today.year}"
+        }
+        val needed = Uce.subjectsFor(combination)
+        if (needed.isNotEmpty()) {
+            if (needed.none { it in u.grades }) e["uce.grades"] = "Enter her UCE levels in " + needed.joinToString(", ")
+            else Uce.limitMessage(combination, u.grades)?.let { e["uce.grades"] = it }
+        }
     }
 
     private fun validateALevel(a: ALevelChoice, e: MutableMap<String, String>) {

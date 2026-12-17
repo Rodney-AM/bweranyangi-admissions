@@ -33,6 +33,7 @@ import ug.bweranyangi.shared.model.BalanceResult
 import ug.bweranyangi.shared.model.Guardian
 import ug.bweranyangi.shared.model.Learner
 import ug.bweranyangi.shared.model.Streams
+import ug.bweranyangi.shared.school.School
 import ug.bweranyangi.shared.model.WalkInDetails
 import ug.bweranyangi.shared.model.WalkInRequest
 import ug.bweranyangi.shared.model.AdmissionMetrics
@@ -80,7 +81,11 @@ class AdmissionsService(
         "${cls.slug}-${Admissions.INTAKE_YEAR}-" + UUID.randomUUID().toString().replace("-", "").take(8)
 
     /** Validates and stores a new application. Returns the saved application or the validation errors. */
-    fun submit(app: Application, document: UploadedFile?): Pair<Application?, ValidationResult> {
+    fun submit(submitted: Application, document: UploadedFile?): Pair<Application?, ValidationResult> {
+        // The combination's subjects come from the school's own list, whatever the app sent
+        val app = submitted.aLevel?.let { a ->
+            School.combination(a.combinationCode)?.let { c -> submitted.copy(aLevel = ug.bweranyangi.shared.model.ALevelChoice(c.code, c.section, c.principals, c.subsidiary)) }
+        } ?: submitted
         val errors = ApplicationValidator.validate(app, today()).errors.toMutableMap()
         if (document == null || document.bytes.isEmpty()) {
             errors["document"] = if (app.entryClass.isTransfer) "Upload the latest report card" else "Upload the result slip"
@@ -360,7 +365,7 @@ class AdmissionsService(
         if (app.stream != null && hasBed(app, s)) return app
         val others = admittedAll().filter { it.id != app.id }
         val sameClass = others.filter { it.entryClass == app.entryClass }
-        val stream = app.stream ?: run {
+        val stream = app.stream ?: comboStream(app) ?: run {
             val cap = s.capacityFor(app.entryClass)
             val count = sameClass.groupingBy { it.stream }.eachCount()
             val n = Streams.needed(sameClass.size + 1, cap)
@@ -413,6 +418,11 @@ class AdmissionsService(
         return dormitoryReport()
     }
 
+    /** S.5: the stream follows the combination (humanities A, combinations with Biology B, Physics / Mathematics C) */
+    private fun comboStream(app: Application): String? =
+        if (app.entryClass != EntryClass.S5) null
+        else School.combination(app.aLevel?.combinationCode ?: app.walkIn?.combination)?.stream
+
     /** Places every admitted learner still without a stream or a bed (all classes), in admission order */
     fun allocateAllMissing(): Int = EntryClass.entries.sumOf { allocateMissing(it) }
 
@@ -427,6 +437,17 @@ class AdmissionsService(
         val learners = repo.list(listOf(cls))
             .filter { it.status == ApplicationStatus.Admitted }
             .sortedWith(compareBy<Application> { it.score ?: 99 }.thenBy { it.learner.fullName.lowercase() })
+        if (cls == EntryClass.S5) {
+            // S.5 streams follow the combinations, not the numbers
+            var moved = 0
+            val placed = learners.map { a ->
+                val st = comboStream(a) ?: a.stream ?: "A"
+                if (a.stream != st) { moved++; repo.save(a.copy(stream = st, updatedAt = now())) }
+                st
+            }
+            log.info("{} set {} streams by combination: {} learners, {} moved", by.username, cls.label, learners.size, moved)
+            return BalanceResult(cls.label, placed.groupingBy { it }.eachCount().toSortedMap(Streams.order), moved)
+        }
         val n = Streams.needed(learners.size, settings().capacityFor(cls))
         var moved = 0
         val placed = learners.mapIndexed { i, a ->
@@ -738,7 +759,7 @@ class AdmissionsService(
     fun seedDemoSettings() {
         if (transaction(db) { WebItemsTable.selectAll().where { WebItemsTable.id eq settingsId }.count() } > 0) return
         val demo = AdmissionSettings(
-            oLevelFeeUgx = 300_000, aLevelFeeUgx = 300_000, daysToPay = 14,
+            daysToPay = 14,
             bankName = "Example Bank (demo)", accountNumber = "0000000000", branch = "Bushenyi",
         )
         val json = BwerasJson.encodeToString(AdmissionSettings.serializer(), demo)

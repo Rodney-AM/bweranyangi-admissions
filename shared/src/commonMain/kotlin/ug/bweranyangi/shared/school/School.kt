@@ -103,22 +103,50 @@ object School {
         val section: UaceSection,
         val principals: List<String>,
         val subsidiary: Subsidiary,
-    )
+    ) {
+        /** S.5 stream: humanities A, combinations with Biology B, the other sciences (Physics / Mathematics) C */
+        val stream: String
+            get() = when {
+                section == UaceSection.Arts -> "A"
+                "Biology" in principals -> "B"
+                else -> "C"
+            }
 
-    /** A' Level combinations seen in the school's published UACE results. TODO: confirm full list. */
+        /** "Physics, Chemistry, Mathematics + Sub-ICT" */
+        val subjectsText: String get() = principals.joinToString(", ") + " + " + subsidiary.label
+    }
+
+    private fun sci(code: String, sub: Subsidiary, vararg p: String) = Combination(code, UaceSection.Sciences, p.toList(), sub)
+    private fun hum(code: String, sub: Subsidiary, vararg p: String) = Combination(code, UaceSection.Arts, p.toList(), sub)
+
+    /** The school's A' Level combinations (confirmed by the school, December 2026) */
     val combinations = listOf(
-        Combination("PCM/ICT", UaceSection.Sciences, listOf("Physics", "Chemistry", "Mathematics"), Subsidiary.SubICT),
-        Combination("PEM/ICT", UaceSection.Sciences, listOf("Physics", "Economics", "Mathematics"), Subsidiary.SubICT),
-        Combination("BCM/ICT", UaceSection.Sciences, listOf("Biology", "Chemistry", "Mathematics"), Subsidiary.SubICT),
-        Combination("BCA/SM", UaceSection.Sciences, listOf("Biology", "Chemistry", "Agriculture"), Subsidiary.SubMath),
-        Combination("MEE/ICT", UaceSection.Arts, listOf("Mathematics", "Economics", "Entrepreneurship"), Subsidiary.SubICT),
-        Combination("HLD/ICT", UaceSection.Arts, listOf("History", "Literature in English", "Divinity"), Subsidiary.SubICT),
-        Combination("HLD/SM", UaceSection.Arts, listOf("History", "Literature in English", "Divinity"), Subsidiary.SubMath),
-        Combination("HEntD/SM", UaceSection.Arts, listOf("History", "Entrepreneurship", "Divinity"), Subsidiary.SubMath),
-        Combination("HEntK/SM", UaceSection.Arts, listOf("History", "Entrepreneurship", "Kiswahili"), Subsidiary.SubMath),
+        sci("PCM/ICT", Subsidiary.SubICT, "Physics", "Chemistry", "Mathematics"),
+        sci("PEM/ICT", Subsidiary.SubICT, "Physics", "Economics", "Mathematics"),
+        sci("PEntM/ICT", Subsidiary.SubICT, "Physics", "Entrepreneurship", "Mathematics"),
+        sci("PAM/ICT", Subsidiary.SubICT, "Physics", "Fine Art", "Mathematics"),
+        sci("MEG/ICT", Subsidiary.SubICT, "Mathematics", "Economics", "Geography"),
+        sci("MEE/ICT", Subsidiary.SubICT, "Mathematics", "Economics", "Entrepreneurship"),
+        sci("PCB/SM", Subsidiary.SubMath, "Physics", "Chemistry", "Biology"),
+        sci("BCM/ICT", Subsidiary.SubICT, "Biology", "Chemistry", "Mathematics"),
+        sci("BAC/SM", Subsidiary.SubMath, "Biology", "Agriculture", "Chemistry"),
+        sci("BCFN/SM", Subsidiary.SubMath, "Biology", "Chemistry", "Food and Nutrition"),
+        hum("GEE/SM", Subsidiary.SubMath, "Geography", "Economics", "Entrepreneurship"),
+        hum("HEE/SM", Subsidiary.SubMath, "History", "Economics", "Entrepreneurship"),
+        hum("HEG/SM", Subsidiary.SubMath, "History", "Economics", "Geography"),
+        hum("HEntG/ICT", Subsidiary.SubICT, "History", "Entrepreneurship", "Geography"),
+        hum("DEG/SM", Subsidiary.SubMath, "Divinity", "Economics", "Geography"),
+        hum("HED/SM", Subsidiary.SubMath, "History", "Economics", "Divinity"),
+        hum("HEL/SM", Subsidiary.SubMath, "History", "Economics", "Literature in English"),
+        hum("HLD/ICT", Subsidiary.SubICT, "History", "Literature in English", "Divinity"),
+        hum("LED/SM", Subsidiary.SubMath, "Literature in English", "Economics", "Divinity"),
+        hum("HDM/ICT", Subsidiary.SubICT, "History", "Divinity", "Music"),
+        hum("GEA/SM", Subsidiary.SubMath, "Geography", "Economics", "Agriculture"),
+        hum("GEntA/ICT", Subsidiary.SubICT, "Geography", "Entrepreneurship", "Agriculture"),
     )
 
-    fun combination(code: String?): Combination? = combinations.firstOrNull { it.code == code }
+    fun combination(code: String?): Combination? = code?.trim()?.takeIf { it.isNotEmpty() }
+        ?.let { c -> combinations.firstOrNull { it.code.equals(c, ignoreCase = true) } }
 
     val religions = listOf(
         "Anglican (Church of Uganda)",
@@ -136,6 +164,14 @@ object Admissions {
     const val INTAKE_YEAR = 2027
     // No application fee: parents pay a commitment fee only after admission (see model/CommitmentFee.kt)
 
+    /** Commitment fee for every class (the Director of Studies can change it in the admission settings) */
+    const val COMMITMENT_FEE_UGX = 500_000L
+
+    /** The school's rule on the commitment fee, for every class */
+    const val COMMITMENT_FEE_POLICY =
+        "The commitment fee confirms her place and becomes part of her school fees. It is not refundable: " +
+            "if she does not report, or changes school, it is forfeited."
+
     val s1PleCutOff: Int? = null // TODO e.g. 8
     val s5UceCutOff: Int? = null // TODO
 
@@ -149,8 +185,11 @@ object Admissions {
     )
 
     val s5Requirements = listOf(
-        "UCE result slip (or UNEB index number)",
+        "UCE result slip (new curriculum, 2024 or later)",
         "Choice of subject combination",
+        "Sciences: B or better at UCE in each subject of the combination",
+        "Humanities: C or better at UCE in each subject of the combination",
+        "Only subjects taken at O' Level, except Economics (needs C or better in Mathematics)",
         "Learner Identification Number (LIN)",
         "S.4 leaving testimonial / recommendation letter",
         "Parent / guardian's phone number and National ID",

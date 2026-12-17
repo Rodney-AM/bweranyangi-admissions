@@ -89,9 +89,9 @@ data class ParentNotice(
 @Serializable
 data class AdmissionSettings(
     /** Commitment fee for O' Level (S.1-S.4) */
-    val oLevelFeeUgx: Long = 0,
+    val oLevelFeeUgx: Long = Admissions.COMMITMENT_FEE_UGX,
     /** Commitment fee for A' Level (S.5-S.6) */
-    val aLevelFeeUgx: Long = 0,
+    val aLevelFeeUgx: Long = Admissions.COMMITMENT_FEE_UGX,
     /** Fixed deadline (YYYY-MM-DD). When blank, the deadline is [daysToPay] after admission. */
     val deadline: String = "",
     val daysToPay: Int = 14,
@@ -383,8 +383,13 @@ object ParentMessages {
         }
         val bank = bankShort(s)
         val adm = app.admissionNumber
+        val nr = "$pay (non-refundable)"
         return fitSms(app) { n ->
             listOfNotNull(
+                adm?.let { "$P Congratulations! $n is ADMITTED to $c, adm. no. $it. $nr$bank to confirm the place." },
+                "$P Congratulations! $n is ADMITTED to $c. $nr$bank to confirm the place.",
+                "$P Congratulations! $n is ADMITTED to $c. $nr$bank.",
+                "$P $n is ADMITTED to $c. $nr$bank to confirm the place.",
                 adm?.let { "$P Congratulations! $n is ADMITTED to $c, adm. no. $it. $pay$bank to confirm the place." },
                 "$P Congratulations! $n is ADMITTED to $c. $pay$bank and bring the bank receipt to school.",
                 "$P Congratulations! $n is ADMITTED to $c. $pay$bank to confirm the place.",
@@ -423,7 +428,7 @@ object ParentMessages {
                 EmailPart.Details(payment),
                 if (s.accountNumber.isBlank()) EmailPart.Paragraph("For the bank details, please call the school office on ${School.PHONE}.") else null,
                 s.instructions.trim().takeIf { it.isNotEmpty() }?.let { EmailPart.Paragraph(ParentEmail.tidy(it)) },
-                EmailPart.Paragraph("The commitment fee confirms her place and is counted towards the first term's school fees. Online payment is not available; please pay at the bank and keep the deposit slip."),
+                EmailPart.Paragraph(Admissions.COMMITMENT_FEE_POLICY + " Online payment is not available; please pay at the bank and keep the deposit slip."),
                 EmailPart.Heading("2. Collect the admission form"),
                 s.collectionInstructions.trim().takeIf { it.isNotEmpty() }?.let { EmailPart.Paragraph(ParentEmail.tidy(it)) },
                 EmailPart.Paragraph("Please bring the bank receipt (deposit slip). The admission form is issued only on presentation of the receipt.", strong = true),

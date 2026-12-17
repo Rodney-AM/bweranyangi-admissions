@@ -14,6 +14,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Base64
 import ug.bweranyangi.shared.account.UserProfile
+import ug.bweranyangi.shared.model.Uce
 import ug.bweranyangi.shared.model.AdmissionSettings
 import ug.bweranyangi.shared.model.Application
 import ug.bweranyangi.shared.model.ListColumn
@@ -192,7 +193,10 @@ object ListBuilder {
         ListColumn.Results -> when {
             a.walkIn != null -> a.walkIn!!.aggregate?.let { agg -> "Agg $agg" + (a.walkIn!!.division?.let { " (Div $it)" } ?: "") } ?: "Walk-in"
             a.ple != null -> "Agg ${a.ple!!.aggregate} (Div ${a.ple!!.division})"
-            a.uce != null -> "Agg ${a.uce!!.aggregate} (Div ${a.uce!!.division})"
+            a.uce != null -> a.uce!!.let { u ->
+                Uce.summary(a.aLevel?.combinationCode, u.grades).takeIf { it.isNotEmpty() }
+                    ?: u.aggregate?.let { agg -> "Agg $agg" + (u.division?.let { d -> " (Div $d)" } ?: "") } ?: "UCE"
+            }
             a.transfer != null -> a.transfer!!.lastResults ?: "Transfer"
             else -> ""
         }

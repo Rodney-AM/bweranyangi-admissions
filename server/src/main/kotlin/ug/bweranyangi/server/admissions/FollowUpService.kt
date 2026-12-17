@@ -435,17 +435,17 @@ class FollowUpService(
             (a.ple?.primarySchool ?: a.uce?.previousSchool ?: a.transfer?.currentSchool ?: a.walkIn?.previousSchool).orEmpty()
                 .trim().split(Regex("\\s+")).joinToString(" ") { w -> w.lowercase().replaceFirstChar { it.uppercase() } }
         }
-        val grades = listOf(EntryClass.S1 to "PLE division", EntryClass.S5 to "UCE division").map { (cls, exam) ->
-            val list = apps.filter { it.entryClass == cls }
-            val division: (Application) -> String = { a ->
-                (a.ple?.division ?: a.uce?.division ?: a.walkIn?.division)?.trim()?.removePrefix("Division")?.trim()?.uppercase()
-                    ?.takeIf { it.isNotEmpty() }?.let { if (it == "U" || it == "9") "Ungraded (U)" else "Division $it" } ?: "Not given"
-            }
-            GradeSpread(
-                cls.label, exam,
-                list.groupBy(division).map { (k, v) -> CountRow(k, v.size, v.count { it.status == ApplicationStatus.Admitted }) }.sortedBy { it.label },
-            )
+        val s1 = apps.filter { it.entryClass == EntryClass.S1 }
+        val s1Division: (Application) -> String = { a ->
+            (a.ple?.division ?: a.walkIn?.division)?.trim()?.removePrefix("Division")?.trim()?.uppercase()
+                ?.takeIf { it.isNotEmpty() }?.let { if (it == "U" || it == "9") "Ungraded (U)" else "Division $it" } ?: "Not given"
         }
+        val s5 = apps.filter { it.entryClass == EntryClass.S5 }
+        val s5Combination: (Application) -> String = { a -> (a.aLevel?.combinationCode ?: a.walkIn?.combination).orEmpty().ifBlank { "Not given" } }
+        val grades = listOf(
+            GradeSpread(EntryClass.S1.label, "PLE division", s1.groupBy(s1Division).map { (k, v) -> CountRow(k, v.size, v.count { it.status == ApplicationStatus.Admitted }) }.sortedBy { it.label }),
+            GradeSpread(EntryClass.S5.label, "Combination", s5.groupBy(s5Combination).map { (k, v) -> CountRow(k, v.size, v.count { it.status == ApplicationStatus.Admitted }) }.sortedBy { it.label }),
+        )
         val classes = EntryClass.entries.map { c -> row(c.label, apps.filter { it.entryClass == c }) }
         return AdmissionsReport(
             intakeYear = Admissions.INTAKE_YEAR,

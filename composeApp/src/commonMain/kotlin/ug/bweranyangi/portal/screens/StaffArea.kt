@@ -29,6 +29,7 @@ import ug.bweranyangi.portal.staff.SubTabs
 import ug.bweranyangi.portal.staff.Ws
 import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.verticalScroll
+import ug.bweranyangi.shared.model.Uce
 import ug.bweranyangi.shared.model.CommitmentFee
 import androidx.compose.foundation.layout.Spacer
 import kotlinx.coroutines.Dispatchers
@@ -756,7 +757,8 @@ private fun ApplicationRow(
                 Text("${app.guardian.fullName}, ${app.guardian.phone}" + (app.guardian.idText.takeIf { it.isNotEmpty() }?.let { ", $it" } ?: ""), color = Brand.Muted, fontSize = 12.sp)
                 val detail = when {
                     app.ple != null -> "PLE ${app.ple!!.indexNumber}, ${app.ple!!.primarySchool}"
-                    app.uce != null -> "UCE ${app.uce!!.indexNumber}, ${app.uce!!.previousSchool}, ${app.aLevel?.combinationCode ?: ""}"
+                    app.uce != null -> "UCE ${app.uce!!.indexNumber}, ${app.uce!!.previousSchool}, ${app.aLevel?.combinationCode ?: ""}" +
+                        Uce.summary(app.aLevel?.combinationCode, app.uce!!.grades).takeIf { it.isNotEmpty() }?.let { " ($it)" }.orEmpty()
                     app.transfer != null -> "From ${app.transfer!!.currentSchool} (${app.transfer!!.currentClass}) - ${app.transfer!!.reason}"
                     app.walkIn != null -> "Walk-in, ${app.walkIn!!.previousSchool}" + (app.walkIn!!.aggregate?.let { ", Agg $it" } ?: "") + ", entered by ${app.walkIn!!.enteredBy}"
                     else -> ""
@@ -769,7 +771,11 @@ private fun ApplicationRow(
                 }
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                app.score?.let { s -> Pill(if (app.ple != null) "Agg $s, Div ${app.ple!!.division}" else "Agg $s", Brand.Fill, Brand.Gold, mono = true) }
+                val uceLevels = app.uce?.grades?.takeIf { it.isNotEmpty() }?.let { g -> Uce.subjectsFor(app.aLevel?.combinationCode).mapNotNull { g[it] }.joinToString(" ") }
+                when {
+                    !uceLevels.isNullOrEmpty() -> Pill("UCE $uceLevels", Brand.Fill, Brand.Gold, mono = true)
+                    else -> app.score?.let { s -> Pill(if (app.ple != null) "Agg $s, Div ${app.ple!!.division}" else "Agg $s", Brand.Fill, Brand.Gold, mono = true) }
+                }
                 Pill(
                     app.status.label,
                     when (app.status) {

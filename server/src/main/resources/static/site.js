@@ -67,6 +67,33 @@
   s.forEach(function(x){x.addEventListener('change',u)});u();
 })();
 
+// S.5 application: show only the UCE subjects the chosen combination needs, and check the levels already chosen
+// (sciences B or better, humanities C or better, Economics needs C or better in Mathematics). The server checks again.
+(function(){
+  var radios=[].slice.call(document.querySelectorAll('input[data-uce]'));var box=document.getElementById('uce-limit');
+  if(!radios.length||!box)return;
+  var L='ABCDE';
+  function u(){
+    var r=radios.filter(function(x){return x.checked})[0];
+    var need=r?r.getAttribute('data-uce').split(',').filter(String):[];
+    for(var i=0;document.getElementById('uce-row-'+i);i++){document.getElementById('uce-row-'+i).hidden=r?need.indexOf(String(i))<0:false;}
+    var p=[];
+    if(r){
+      var min=r.getAttribute('data-min'),econMaths=r.getAttribute('data-econ-maths');
+      need.forEach(function(i){var s=document.getElementById('uce-grade-'+i);if(!s||!s.value)return;
+        var name=s.getAttribute('data-uce-grade'),g=s.value,m=(i===econMaths)?'C':min;
+        if(L.indexOf(g)>L.indexOf(m))p.push(i===econMaths?'Economics needs C or better in Mathematics (she has '+g+')':name+' is '+g+' ('+m+' or better needed)');});
+    }
+    var f=radios[0].form;
+    if(p.length){box.textContent='She cannot apply online for '+r.value+': '+p.join('; ')+'. Please choose another combination, or contact the school\'s Admissions Office.';box.hidden=false;}
+    else box.hidden=true;
+    if(f){[].slice.call(f.querySelectorAll('button[type=submit]')).forEach(function(b){b.disabled=p.length>0;});}
+  }
+  radios.forEach(function(x){x.addEventListener('change',u)});
+  [].slice.call(document.querySelectorAll('select[data-uce-grade]')).forEach(function(x){x.addEventListener('change',u)});
+  u();
+})();
+
 // Application form: what the parent types is kept on this device, so a dropped connection or a closed page does
 // not lose it. Files and the consent tick are not kept. Cleared once the application is received, after 30 days,
 // or with "Start again".

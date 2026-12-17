@@ -57,7 +57,7 @@ def sms_ok(m):
 
 # ---------------------------------------------------------------- website
 def website():
-    for path in ["/", "/about", "/academics", "/admissions", "/apply", "/apply/S1", "/apply/S5", "/basic/apply", "/basic/apply/S1",
+    for path in ["/", "/about", "/academics", "/admissions", "/apply", "/apply/S1", "/apply/S5", "/basic/apply", "/basic/apply/S1", "/basic/apply/S5",
                  "/faq", "/news", "/events", "/gallery", "/downloads", "/contact", "/sitemap.xml", "/robots.txt", "/health"]:
         r = requests.get(B + path, allow_redirects=True)
         check("Website", f"Page {path} opens", r.status_code == 200, r.status_code)
@@ -203,17 +203,72 @@ def office():
 
 safe("Office", "Office workflow", office)
 
+
+# ---------------------------------------------------------------- S.5: combinations, UCE levels, streams
+def s5():
+    t5 = get_app("demo-s5-1")
+
+    def app5(name, index, phone, combo, grades, year=2026):
+        a = copy.deepcopy(t5)
+        a["learner"]["fullName"] = name
+        a["learner"]["dateOfBirth"] = "2010-03-14"
+        a["learner"]["lin"] = ("E2E5" + index.replace("/", ""))[:14].ljust(14, "0")
+        a["guardian"]["phone"] = phone
+        a["uce"] = {"previousSchool": "Bushenyi High School", "centreNumber": "U0555", "indexNumber": index, "examYear": year, "grades": grades}
+        a["aLevel"] = {"combinationCode": combo, "section": "Sciences", "principals": [], "subsidiary": "SubICT"}
+        for k in ["status", "notices", "admissionNumber", "commitmentFee", "stream", "house", "room", "walkIn", "source"]:
+            a.pop(k, None)
+        a["id"] = "x"
+        a["status"] = "Submitted"
+        return a
+
+    page = requests.get(B + "/basic/apply/S5").text
+    check("S.5", "S.5 form lists the school's 22 combinations, sciences and humanities",
+          all(c in page for c in ["PEntM/ICT", "BCFN/SM", "HDM/ICT", "GEntA/ICT"]) and "Humanities" in page and "BCA/SM" not in page)
+    check("S.5", "S.5 form asks for UCE levels A-E, not an aggregate", "uce.grade.0" in page and "uce.aggregate" not in page)
+    good = {"Physics": "B", "Chemistry": "A", "Mathematics": "B"}
+    r = submit(app5("KYOMUHENDO Joan", "U0555/001", "+256772900961", "PCM/ICT", good))
+    check("S.5", "Science combination with B or better in each subject is accepted", r.status_code == 200, r.text[:200])
+    state["s5"] = r.json().get("id") if r.status_code == 200 else None
+    r = submit(app5("TEST Physics C", "U0555/002", "+256772900962", "PCM/ICT", dict(good, Physics="C")))
+    check("S.5", "Science combination with a C in one of its subjects is refused", r.status_code == 422 and "B or better" in r.text, r.text[:200])
+    r = submit(app5("TEST Humanities C", "U0555/003", "+256772900963", "HLD/ICT",
+                    {"History and Political Education": "C", "Literature in English": "B", "Christian Religious Education": "C"}))
+    check("S.5", "Humanities combination with C in each subject is accepted", r.status_code == 200, r.text[:200])
+    r = submit(app5("TEST Humanities D", "U0555/004", "+256772900964", "HLD/ICT",
+                    {"History and Political Education": "D", "Literature in English": "B", "Christian Religious Education": "C"}))
+    check("S.5", "Humanities combination with a D is refused", r.status_code == 422 and "C or better" in r.text, r.text[:200])
+    r = submit(app5("TEST Econ Maths", "U0555/005", "+256772900965", "HEG/SM",
+                    {"History and Political Education": "B", "Geography": "B", "Mathematics": "D"}))
+    check("S.5", "Economics without C or better in Mathematics is refused", r.status_code == 422 and "Economics needs" in r.text, r.text[:200])
+    r = submit(app5("TEST No Music", "U0555/006", "+256772900966", "HDM/ICT",
+                    {"History and Political Education": "B", "Christian Religious Education": "B"}))
+    check("S.5", "A subject she did not take at O' Level is refused", r.status_code == 422 and "did not take" in r.text, r.text[:200])
+    r = submit(app5("TEST Old UCE", "U0555/007", "+256772900967", "PCM/ICT", good, year=2022))
+    check("S.5", "Old UCE results (before 2024) are sent to the Admissions Office", r.status_code == 422 and "2024" in r.text, r.text[:200])
+    if state.get("s5"):
+        u = requests.post(f"{API}/{state['s5']}/decision", headers=off, json={"status": "Admitted"}).json()
+        check("S.5", "PCM/ICT learner is placed in stream C (Physics and Mathematics)", u.get("stream") == "C", u.get("stream"))
+        fee = (u.get("commitmentFee") or {}).get("amountUgx")
+        check("Fees", "Commitment fee is UGX 500,000", fee == 500000, fee)
+    bio = [x for x in requests.get(API + "?group=s5", headers=off).json()
+           if x["status"] == "Admitted" and (x.get("aLevel") or {}).get("combinationCode") in ("BCM/ICT", "BAC/SM")]
+    check("S.5", "Biology combinations are in stream B", bio and all(x.get("stream") == "B" for x in bio), [x.get("stream") for x in bio][:5])
+
+
+safe("S.5", "S.5 admissions", s5)
+
 # ---------------------------------------------------------------- fees and follow-up
 def follow_up():
     a1 = state["a1"]
     today = datetime.date.today().isoformat()
     s = last_seq()
-    f = requests.post(f"{API}/{a1}/fee", headers=off, json={"receiptNumber": "STB-E2E-001", "amountPaidUgx": 300000, "paidOn": today})
+    f = requests.post(f"{API}/{a1}/fee", headers=off, json={"receiptNumber": "STB-E2E-001", "amountPaidUgx": 500000, "paidOn": today})
     check("Fees", "Record the commitment fee from the bank receipt: place confirmed", f.status_code == 200 and f.json()["commitmentFee"].get("status") == "Received", f.text[:150])
     sms = [m for m in outbox(s) if m["reference"] == a1 and m["channel"] == "sms"]
     check("Messages", "Place-confirmed SMS with the reporting date sent (one SMS)", sms and sms_ok(sms[-1]) and "CONFIRMED" in sms[-1]["body"], sms[-1]["body"] if sms else "none")
     other = [x for x in requests.get(API + "?group=s1", headers=off).json() if x["status"] == "Admitted" and x.get("commitmentFee", {}).get("status") != "Received"][0]
-    r = requests.post(f"{API}/{other['id']}/fee", headers=off, json={"receiptNumber": "stb e2e 001", "amountPaidUgx": 300000, "paidOn": today})
+    r = requests.post(f"{API}/{other['id']}/fee", headers=off, json={"receiptNumber": "stb e2e 001", "amountPaidUgx": 500000, "paidOn": today})
     check("Fees", "The same bank slip cannot confirm a second learner's place", r.status_code == 400 and "already recorded" in r.text, r.text[:150])
     r = requests.post(f"{API}/{a1}/reported", headers=off, json={"reported": True})
     check("Reporting day", "Tick a confirmed learner as arrived on reporting day", r.status_code == 200 and r.json().get("reportedAt"))

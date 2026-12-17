@@ -238,7 +238,7 @@ data class ReportClassRow(
 @Serializable
 data class CountRow(val label: String, val count: Int, val admitted: Int = 0)
 
-/** Results spread for one class: S.1 by PLE division, S.5 by UCE division */
+/** Results spread for one class: S.1 by PLE division, S.5 by combination */
 @Serializable
 data class GradeSpread(val classLabel: String, val exam: String, val rows: List<CountRow>)
 

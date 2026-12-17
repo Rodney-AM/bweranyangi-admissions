@@ -21,6 +21,8 @@ import kotlinx.html.strong
 import kotlinx.html.summary
 import kotlinx.html.ul
 import ug.bweranyangi.shared.model.UaceSection
+import ug.bweranyangi.shared.model.Uce
+import ug.bweranyangi.shared.model.ParentMessages
 import ug.bweranyangi.shared.school.Admissions
 import ug.bweranyangi.shared.school.School
 import ug.bweranyangi.shared.website.NewsPost
@@ -233,7 +235,7 @@ fun FlowContent.homePage(news: List<NewsPost>, events: List<SchoolEvent>, settin
         p("muted narrow") { +"Most girls join Bweranyangi in Senior One after PLE or in Senior Five after UCE. Both applications are completed online in a few minutes." }
         div("grid-2 mt") {
             entryCard("S.1", "Senior One", "O' Level • New Lower Secondary Curriculum", "chip-gold", cutOffLabel(Admissions.s1PleCutOff, "PLE"), Admissions.s1Requirements)
-            entryCard("S.5", "Senior Five", "A' Level • Sciences & Arts combinations", "chip-crimson", cutOffLabel(Admissions.s5UceCutOff, "UCE"), Admissions.s5Requirements)
+            entryCard("S.5", "Senior Five", "A' Level • Sciences & Humanities combinations", "chip-crimson", cutOffLabel(Admissions.s5UceCutOff, "UCE"), Admissions.s5Requirements)
         }
         div("class-grid mt") {
             CLASSES.forEach { c ->
@@ -557,7 +559,7 @@ fun FlowContent.academicsPage() {
             div("grid-2 mt") {
                 UaceSection.entries.forEach { section ->
                     div("glass-card") {
-                        p("glass-title") { icon(if (section == UaceSection.Sciences) Icon.flask else Icon.book); +section.name }
+                        p("glass-title") { icon(if (section == UaceSection.Sciences) Icon.flask else Icon.book); +section.label }
                         ul("combo-list") {
                             School.combinations.filter { it.section == section }.forEach { c ->
                                 li { span("mono") { +c.code }; span { +"${c.principals.joinToString(", ")} + ${c.subsidiary.label}" } }
@@ -737,7 +739,7 @@ fun FlowContent.admissionsPage(admissionDates: List<SchoolEvent> = emptyList()) 
                 "Fill in the form" to "Learner and parent details, results and choices.",
                 "Upload documents" to "Result slip or report card as a PDF or photo (max 5 MB).",
                 "Receive a decision" to "There is no application fee. You get an SMS (and email) confirming receipt, and another when a decision is made.",
-                "Confirm the place" to "If admitted, pay the commitment fee at the bank by the date given, then bring the bank receipt to school to collect the admission form. The fee counts toward the first term's fees.",
+                "Confirm the place" to "If admitted, pay the commitment fee at the bank by the date given, then bring the bank receipt to school to collect the admission form. The fee becomes part of the school fees and is not refundable.",
             ).forEachIndexed { i, (t, d) ->
                 li("step") { span("step-num") { +"${i + 1}" }; p("feature-title") { +t }; p("muted small") { +d } }
             }
@@ -856,9 +858,10 @@ fun FlowContent.faqPage() {
         listOf(
             "When do admissions open?" to "Senior One applications open after PLE results are released and Senior Five applications after UCE results. Transfer places (S.2, S.3, S.4 and S.6) are offered only when vacancies arise.",
             "How do I apply?" to "Apply online at ${School.WEBSITE.removePrefix("https://")}/apply. You will fill in the learner's and parent's details, and upload the result slip or report card. There is no application fee.",
-            "Is there an application fee?" to "No. Applying is free. Only after your daughter is admitted are you asked to pay a commitment fee at the bank by a set date. It is counted toward the first term's school fees and confirms her place. You then bring the bank receipt to school to collect the admission form.",
+            "Is there an application fee?" to "No. Applying is free. Only after your daughter is admitted are you asked to pay a commitment fee of ${ParentMessages.ugx(Admissions.COMMITMENT_FEE_UGX)} at the bank by a set date. ${Admissions.COMMITMENT_FEE_POLICY} You then bring the bank receipt to school to collect the admission form.",
             "What are the cut-off points?" to "Cut-off points are announced after the national results are released. They will be shown on the Admissions page.",
             "How will I know whether my daughter has been admitted?" to "You receive an SMS and email (if you gave one) from the Admissions Office. You can also use 'Track application' with your reference number and phone number, which shows the commitment fee and bank details once she is admitted.",
+            "What does she need to join S.5?" to "New UCE results (${Uce.FIRST_NEW_YEAR} or later). For a science combination she needs B or better in each of its subjects; for a humanities combination, C or better. She can only take subjects she took at O' Level, except Economics, which needs C or better in Mathematics.",
             "Which A' Level combinations are offered?" to School.combinations.joinToString(", ") { it.code } + ". Every student also takes General Paper and Sub-ICT or Sub-Maths.",
             "Is Bweranyangi a boarding school?" to "Yes. Bweranyangi is a full boarding school for girls, founded by the Church of Uganda (Diocese of West Ankole). All learners are boarders.",
             "When can parents visit?" to "Visiting days are announced by the school each term. Please call ahead before visiting.",
