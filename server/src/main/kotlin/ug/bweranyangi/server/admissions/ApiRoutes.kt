@@ -17,6 +17,7 @@ import ug.bweranyangi.server.AppConfig
 import ug.bweranyangi.server.auth.AuthService
 import ug.bweranyangi.server.auth.SignInSource
 import ug.bweranyangi.shared.account.AccessArea
+import ug.bweranyangi.shared.account.Role
 import io.ktor.server.plugins.origin
 import ug.bweranyangi.server.auth.bearerToken
 import ug.bweranyangi.server.auth.currentUser
@@ -37,12 +38,23 @@ import ug.bweranyangi.shared.account.UserProfile
 import ug.bweranyangi.server.common.BadRequestException
 import ug.bweranyangi.server.common.ForbiddenException
 import ug.bweranyangi.server.notify.ParentNotifier
+import io.ktor.server.application.application
+import kotlinx.coroutines.launch
+import ug.bweranyangi.shared.model.GroupMessageRequest
+import ug.bweranyangi.shared.model.InterviewRequest
+import ug.bweranyangi.shared.model.InterviewResultRequest
+import ug.bweranyangi.shared.model.OfferNextRequest
+import ug.bweranyangi.shared.model.ReleaseOverdueRequest
+import ug.bweranyangi.shared.model.ReleaseRequest
+import ug.bweranyangi.shared.model.ReleaseResult
+import ug.bweranyangi.shared.model.ReminderResult
+import ug.bweranyangi.shared.model.ReportedRequest
 
 /**
  * Admissions office REST API used by the Compose apps (Desktop, Web, Android, iOS).
  * Only signed-in staff with the Admin (Director of Studies) or Admissions officer role may use it.
  */
-fun Route.admissionsApi(service: AdmissionsService, config: AppConfig, auth: AuthService, notifier: ParentNotifier) {
+fun Route.admissionsApi(service: AdmissionsService, followUp: FollowUpService, config: AppConfig, auth: AuthService, notifier: ParentNotifier) {
 
     route("/api/v1/applications") {
         get {
@@ -52,7 +64,35 @@ fun Route.admissionsApi(service: AdmissionsService, config: AppConfig, auth: Aut
 
         get("/stats") {
             if (!call.isStaff(config, auth)) return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            // Staff opening the dashboard also sends any commitment fee reminders that are due (at most every 30 minutes)
+            call.application.launch { runCatching { followUp.sendFeeReminders() } }
             call.respond(service.stats(call.group()))
+        }
+
+        /** Applications that look like another one (same LIN, index number, name and birth date, or parent phone) */
+        get("/duplicates") {
+            if (!call.isStaff(config, auth)) return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            call.respond(followUp.duplicates(call.group().entryClass))
+        }
+
+        /** The waiting list in the order places are offered, and the free places */
+        get("/waiting-list") {
+            if (!call.isStaff(config, auth)) return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            call.respond(followUp.waitingList(call.group().entryClass))
+        }
+
+        /** Offer the next place(s) to the waiting list */
+        post("/offer-next") {
+            val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<OfferNextRequest>()
+            call.answer { ReleaseResult(emptyList(), followUp.offerNext(call.group().entryClass, user, body.count.coerceIn(1, 50))) }
+        }
+
+        /** Release every place in the class whose commitment fee is past the deadline (Director of Studies) */
+        post("/release-overdue") {
+            val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<ReleaseOverdueRequest>()
+            call.answer { followUp.releaseOverdue(call.group().entryClass, body, user) }
         }
 
         get("/{id}") {
@@ -60,6 +100,14 @@ fun Route.admissionsApi(service: AdmissionsService, config: AppConfig, auth: Aut
             val app = service.find(call.parameters["id"].orEmpty())
                 ?: return@get call.respond(HttpStatusCode.NotFound, ApiError("Application not found"))
             call.respond(app)
+        }
+
+        // Change history of one application, newest first
+        get("/{id}/history") {
+            if (!call.isStaff(config, auth)) return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val id = call.parameters["id"].orEmpty()
+            service.find(id) ?: return@get call.respond(HttpStatusCode.NotFound, ApiError("Application not found"))
+            call.respond(service.history(id))
         }
 
         // The uploaded result slip / report card. Signed-in staff, or a 30-minute link key (?t=…) so a browser tab can open it
@@ -91,7 +139,35 @@ fun Route.admissionsApi(service: AdmissionsService, config: AppConfig, auth: Aut
         post("/{id}/fee") {
             val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
             val body = call.receive<FeeReceiptRequest>()
-            call.answer { service.recordFee(call.parameters["id"].orEmpty(), body, user) }
+            call.answer { service.recordFee(call.parameters["id"].orEmpty(), body, user)?.let { followUp.afterFeeRecorded(it, user) } }
+        }
+
+        /** Give up an admitted learner's place (fee not paid, parent withdrew) */
+        post("/{id}/release") {
+            val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<ReleaseRequest>()
+            call.answer { followUp.release(call.parameters["id"].orEmpty(), body, user) }
+        }
+
+        /** Reporting day: tick a learner in (or undo) */
+        post("/{id}/reported") {
+            val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<ReportedRequest>()
+            call.answer { followUp.markReported(call.parameters["id"].orEmpty(), body.reported, user) }
+        }
+
+        /** Set an interview or placement test (the parent is told) */
+        post("/{id}/interview") {
+            val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<InterviewRequest>()
+            call.answer { followUp.scheduleInterview(call.parameters["id"].orEmpty(), body, user) }
+        }
+
+        /** Record how the interview or test went */
+        post("/{id}/interview/result") {
+            val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<InterviewResultRequest>()
+            call.answer { followUp.recordInterview(call.parameters["id"].orEmpty(), body, user) }
         }
 
         /** Move an admitted learner to another stream or house */
@@ -135,6 +211,34 @@ fun Route.admissionsApi(service: AdmissionsService, config: AppConfig, auth: Aut
         }
     }
 
+    /** Send the commitment fee reminders that are due now */
+    post("/api/v1/admissions/reminders") {
+        call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+        call.respond(ReminderResult(followUp.sendFeeReminders(force = true)))
+    }
+
+    /** Messages to a group of parents: how many and the cost, then send (Director of Studies); and the recent ones */
+    post("/api/v1/admissions/messages/preview") {
+        call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+        val body = call.receive<GroupMessageRequest>()
+        call.answer { followUp.previewGroup(body) }
+    }
+    post("/api/v1/admissions/messages") {
+        val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+        val body = call.receive<GroupMessageRequest>()
+        call.answer { followUp.sendGroup(body, user) }
+    }
+    get("/api/v1/admissions/messages") {
+        call.staffUser(config, auth) ?: return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+        call.respond(followUp.groupLog())
+    }
+
+    /** The admissions report (on screen); PDF and Excel come from /staff/admissions-report */
+    get("/api/v1/admissions/report") {
+        call.staffUser(config, auth) ?: return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+        call.respond(followUp.report())
+    }
+
     /** Admissions overview dashboard figures */
     get("/api/v1/admissions/metrics") {
         call.staffUser(config, auth) ?: return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
@@ -166,6 +270,12 @@ fun Route.admissionsApi(service: AdmissionsService, config: AppConfig, auth: Aut
     }
 
     route("/api/v1/admission-settings") {
+        // Who changed the fees, deadlines, places and bank details, and when (Director of Studies)
+        get("/history") {
+            val user = call.staffUser(config, auth) ?: return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            if (user.role != Role.Admin) return@get call.respond(HttpStatusCode.Forbidden, ApiError("Only the Director of Studies can see the settings history"))
+            call.respond(service.history(ChangeHistory.SETTINGS))
+        }
         get {
             if (!call.isStaff(config, auth)) return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
             call.respond(settingsView(service.settings(), service, notifier, config))

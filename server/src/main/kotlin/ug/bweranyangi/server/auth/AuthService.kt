@@ -8,6 +8,7 @@ import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.or
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.less
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.greater
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.neq
@@ -28,6 +29,7 @@ import ug.bweranyangi.shared.account.SignInEvent
 import ug.bweranyangi.shared.account.AccessArea
 import ug.bweranyangi.shared.account.AccessEvent
 import ug.bweranyangi.shared.account.UserProfile
+import ug.bweranyangi.shared.account.TwoStepChallenge
 import ug.bweranyangi.shared.validation.ApplicationValidator
 
 object UsersTable : Table("users") {
@@ -41,6 +43,9 @@ object UsersTable : Table("users") {
     val mustChangePassword = bool("must_change_password")
     val payload = text("payload")
     val createdAt = varchar("created_at", 40)
+    /** Two-step sign-in (V15): the authenticator key, and fingerprints of the unused recovery codes */
+    val totpSecret = varchar("totp_secret", 64).nullable()
+    val recoveryCodes = text("recovery_codes").nullable()
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -96,7 +101,13 @@ const val MAX_FAILURES_PER_ADDRESS = 30
 const val LOCK_MINUTES = 15
 private const val LOCKED_REASON = "Blocked: too many attempts"
 
-class AuthService(private val db: Database) {
+class AuthService(
+    private val db: Database,
+    /** Accounts that need a code from an authenticator app after the password (the Director of Studies, live site) */
+    private val twoStepFor: (UserProfile) -> Boolean = { false },
+) {
+    private val challenges = TwoStepChallenges()
+
     /** Students and parents stay signed in on their own phones */
     private val longSessionMillis = 30L * 24 * 60 * 60 * 1000
     /** Staff are signed out after a short time without activity (shared office / library computers) */
@@ -137,16 +148,105 @@ class AuthService(private val db: Database) {
             logSignIn(user, name, false, "Account disabled", source)
             throw AuthException("This account has been switched off. Please ask the Director of Studies.")
         }
+        if (twoStepFor(user)) {
+            // The password is right; the code from the authenticator app comes next. Logged as not yet signed in,
+            // so trying codes counts towards the lock-out like wrong passwords do.
+            val setup = row[UsersTable.totpSecret] == null
+            val secret = if (setup) Totp.newSecret() else null
+            val id = challenges.open(user.id, secret)
+            logSignIn(user, name, false, if (setup) "Password right, setting up the authenticator" else "Password right, waiting for the code", source)
+            return LoginResponse(
+                "", user,
+                twoStep = TwoStepChallenge(
+                    id, setup, secret?.let(Totp::grouped), secret?.let { Totp.qr(Totp.uri(it, user.username)) }.orEmpty(), TwoStepChallenges.MINUTES,
+                ),
+            )
+        }
+        return startSession(user, name, source)
+    }
+
+    /**
+     * The second step: the 6-digit code from the authenticator app, or one of the recovery codes. The first time,
+     * the code confirms the app was set up; the key is then saved and ten recovery codes are given, once.
+     */
+    fun loginCode(challengeId: String, code: String, source: SignInSource = SignInSource(null, null)): LoginResponse {
+        val pending = challenges.get(challengeId) ?: throw AuthException("This sign-in has expired. Please enter your password again.")
+        val row = transaction(db) { UsersTable.selectAll().where { UsersTable.id eq pending.userId }.firstOrNull() }
+            ?: throw AuthException("This sign-in has expired. Please enter your password again.")
+        val user = row.toProfile()
+        val name = user.username
+        lockoutMessage(name, source.ip)?.let { message ->
+            challenges.close(challengeId)
+            logSignIn(user, name, false, LOCKED_REASON, source)
+            throw AuthException(message)
+        }
+        val setupSecret = pending.setupSecret
+        if (setupSecret != null) {
+            if (!Totp.matches(setupSecret, code)) return wrongCode(challengeId, pending, user, source, setup = true)
+            val codes = Totp.recoveryCodes()
+            transaction(db) {
+                UsersTable.update({ UsersTable.id eq user.id }) {
+                    it[totpSecret] = setupSecret
+                    it[recoveryCodes] = codes.joinToString(",") { c -> Passwords.tokenHash(Totp.normaliseRecovery(c)) }
+                }
+            }
+            challenges.close(challengeId)
+            return startSession(user, name, source, "Authenticator set up").copy(recoveryCodes = codes)
+        }
+        val secret = row[UsersTable.totpSecret] ?: throw AuthException("This sign-in has expired. Please enter your password again.")
+        if (Totp.matches(secret, code)) {
+            challenges.close(challengeId)
+            return startSession(user, name, source)
+        }
+        // A recovery code (used once)
+        val stored = row[UsersTable.recoveryCodes].orEmpty().split(',').filter { it.isNotBlank() }
+        val given = Passwords.tokenHash(Totp.normaliseRecovery(code))
+        if (Totp.normaliseRecovery(code).length == 8 && given in stored) {
+            transaction(db) { UsersTable.update({ UsersTable.id eq user.id }) { it[recoveryCodes] = (stored - given).joinToString(",") } }
+            challenges.close(challengeId)
+            return startSession(user, name, source, "Signed in with a recovery code (${stored.size - 1} left)")
+        }
+        return wrongCode(challengeId, pending, user, source, setup = false)
+    }
+
+    private fun wrongCode(id: String, pending: TwoStepChallenges.Pending, user: UserProfile, source: SignInSource, setup: Boolean): Nothing {
+        pending.tries++
+        logSignIn(user, user.username, false, "Wrong code", source)
+        if (pending.tries >= TwoStepChallenges.TRIES) {
+            challenges.close(id)
+            throw AuthException("Too many wrong codes. Please enter your password again.")
+        }
+        throw AuthException(
+            if (setup) "That code does not match. Scan the QR code again, then type the 6 digits the app shows now."
+            else "Wrong code. Type the 6 digits the authenticator app shows now (they change every 30 seconds), or a recovery code.",
+        )
+    }
+
+    /** Whether an account has the authenticator set up */
+    fun hasTwoStep(userId: String): Boolean = transaction(db) {
+        UsersTable.selectAll().where { UsersTable.id eq userId }.firstOrNull()?.get(UsersTable.totpSecret) != null
+    }
+
+    /** Clears the authenticator (lost phone and recovery codes): set up again at the next sign-in */
+    fun resetTwoStep(username: String): Boolean = transaction(db) {
+        UsersTable.update({ UsersTable.username eq normaliseUsername(username) }) {
+            it[totpSecret] = null
+            it[recoveryCodes] = null
+        } > 0
+    }
+
+    private fun startSession(user: UserProfile, name: String, source: SignInSource, note: String? = null): LoginResponse {
         val token = Passwords.token()
         transaction(db) {
             SessionsTable.deleteWhere { SessionsTable.expiresAt less System.currentTimeMillis() }
             SessionsTable.insert {
-                it[SessionsTable.token] = token
+                // Only a SHA-256 fingerprint is kept: a copy of the database cannot be used to sign in as anyone
+                it[SessionsTable.token] = Passwords.tokenHash(token)
                 it[userId] = user.id
                 it[expiresAt] = System.currentTimeMillis() + sessionLength(user)
             }
         }
-        logSignIn(user, name, true, null, source)
+        logSignIn(user, name, true, note, source)
         return LoginResponse(token, user, children(user))
     }
 
@@ -282,15 +382,26 @@ class AuthService(private val db: Database) {
         )
     }
 
-    fun logout(token: String) = transaction(db) { SessionsTable.deleteWhere { SessionsTable.token eq token } }
+    fun logout(token: String) = transaction(db) {
+        val hashed = Passwords.tokenHash(token)
+        SessionsTable.deleteWhere { (SessionsTable.token eq hashed) or (SessionsTable.token eq token) }
+    }
 
     fun userForToken(token: String?): UserProfile? {
         if (token.isNullOrBlank()) return null
         return transaction(db) {
-            val session = SessionsTable.selectAll().where { SessionsTable.token eq token }.firstOrNull() ?: return@transaction null
+            val hashed = Passwords.tokenHash(token)
+            val session = SessionsTable.selectAll().where { SessionsTable.token eq hashed }.firstOrNull() ?: run {
+                // A session from before fingerprints were kept: switch it over the first time it is used. Old keys are
+                // 43 characters; a 64-character value is a fingerprint copied from the database and is never accepted.
+                if (token.length == 64) return@transaction null
+                SessionsTable.selectAll().where { SessionsTable.token eq token }.firstOrNull() ?: return@transaction null
+                SessionsTable.update({ SessionsTable.token eq token }) { it[SessionsTable.token] = hashed }
+                SessionsTable.selectAll().where { SessionsTable.token eq hashed }.firstOrNull()
+            } ?: return@transaction null
             val now = System.currentTimeMillis()
             if (session[SessionsTable.expiresAt] < now) {
-                SessionsTable.deleteWhere { SessionsTable.token eq token }
+                SessionsTable.deleteWhere { SessionsTable.token eq hashed }
                 return@transaction null
             }
             val user = UsersTable.selectAll().where { UsersTable.id eq session[SessionsTable.userId] }.firstOrNull()
@@ -298,7 +409,7 @@ class AuthService(private val db: Database) {
             // Staff: every request keeps the session alive for another STAFF_IDLE_MINUTES
             // (written at most once a minute to keep the database quiet)
             if (user.usesShortSessions && session[SessionsTable.expiresAt] - now < staffIdleMillis - 60_000) {
-                SessionsTable.update({ SessionsTable.token eq token }) { it[expiresAt] = now + staffIdleMillis }
+                SessionsTable.update({ SessionsTable.token eq hashed }) { it[expiresAt] = now + staffIdleMillis }
             }
             user
         }

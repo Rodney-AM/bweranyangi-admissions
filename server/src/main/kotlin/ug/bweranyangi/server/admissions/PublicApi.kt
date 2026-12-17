@@ -104,6 +104,10 @@ fun Route.publicApi(service: AdmissionsService, config: AppConfig) {
                     // Stream and house are not shown to parents: streams can change when the school rebalances them
                     submittedAt = app.createdAt,
                     fee = feeNotice(service, app),
+                    reporting = if (app.status == ApplicationStatus.Admitted) service.settings().reportingFor(app.entryClass) else null,
+                    interview = app.interview?.takeIf { !it.done && app.status != ApplicationStatus.Admitted && app.status != ApplicationStatus.Rejected }
+                        ?.let { ug.bweranyangi.shared.model.InterviewNotice(it.kind, it.date, it.time, it.place, it.note) },
+                    placeReleased = app.released != null,
                 ),
             )
         }

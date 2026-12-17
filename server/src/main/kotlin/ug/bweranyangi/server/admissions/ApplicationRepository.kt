@@ -16,9 +16,20 @@ import ug.bweranyangi.shared.model.EntryClass
 
 class ApplicationRepository(private val db: Database) {
 
-    fun save(app: Application): Application = transaction(db) {
-        val exists = ApplicationsTable.selectAll().where { ApplicationsTable.id eq app.id }.count() > 0
+    /**
+     * Saves an application, with a line in the change history ([ChangeHistory]) in the same transaction.
+     * [history] = false only for demo data loaded at start-up.
+     */
+    fun save(app: Application, history: Boolean = true): Application = transaction(db) {
+        val before = ApplicationsTable.select(ApplicationsTable.payload).where { ApplicationsTable.id eq app.id }.firstOrNull()?.get(ApplicationsTable.payload)
+        val exists = before != null
         val json = BwerasJson.encodeToString(Application.serializer(), app)
+        if (history) {
+            ChangeHistory.record(
+                app.id, before?.let { BwerasJson.parseToJsonElement(it) }, BwerasJson.parseToJsonElement(json),
+                ChangeHistory.whoForApplication(isNew = !exists),
+            )
+        }
         if (exists) {
             ApplicationsTable.update({ ApplicationsTable.id eq app.id }) {
                 it[entryClass] = app.entryClass.label
@@ -66,6 +77,13 @@ class ApplicationRepository(private val db: Database) {
     }
 
     fun count(): Long = transaction(db) { ApplicationsTable.selectAll().count() }
+
+    /** Every admission number given in a class (admitted, released or not admitted later) */
+    fun admissionNumbers(cls: EntryClass): List<String> = transaction(db) {
+        ApplicationsTable.select(ApplicationsTable.admissionNumber)
+            .where { (ApplicationsTable.entryClass eq cls.label) and (ApplicationsTable.admissionNumber.isNotNull()) }
+            .mapNotNull { it[ApplicationsTable.admissionNumber] }
+    }
 
     fun countAdmitted(cls: EntryClass): Int = transaction(db) {
         ApplicationsTable.selectAll()

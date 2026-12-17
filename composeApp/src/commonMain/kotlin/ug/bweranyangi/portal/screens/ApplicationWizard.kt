@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,7 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -59,6 +61,7 @@ import ug.bweranyangi.shared.model.Ple
 import ug.bweranyangi.shared.model.Residence
 import ug.bweranyangi.shared.model.SubmitResponse
 import ug.bweranyangi.shared.model.UaceSection
+import ug.bweranyangi.shared.model.Uce
 import ug.bweranyangi.shared.school.Admissions
 import ug.bweranyangi.shared.school.School
 import ug.bweranyangi.shared.validation.ApplicationValidator
@@ -79,7 +82,14 @@ fun ApplicationWizard(
     onSubmitted: (SubmitResponse) -> Unit,
 ) {
     val today = remember { platform.today() }
-    val values = remember(cls) { mutableStateMapOf<String, String>().apply { putAll(ApplicationForm.defaults(cls, today.year)) } }
+    // What the parent typed is kept on this phone as they go, so a dropped connection or a closed page does not
+    // lose it. The result slip and the consent tick are not kept; the draft goes once the application is sent.
+    val draftKey = "apply-draft-${cls.slug}"
+    val draft = remember(cls) { ApplyDraft.load(platform, draftKey, today) }
+    val values = remember(cls) {
+        mutableStateMapOf<String, String>().apply { putAll(ApplicationForm.defaults(cls, today.year)); draft?.let { putAll(it) } }
+    }
+    var restored by remember(cls) { mutableStateOf(draft != null) }
     val errors = remember(cls) { mutableStateMapOf<String, String>() }
     var step by remember(cls) { mutableIntStateOf(0) }
     var document by remember(cls) { mutableStateOf<PickedFile?>(null) }
@@ -103,6 +113,7 @@ fun ApplicationWizard(
     fun set(key: String, value: String) {
         values[key] = value
         errors.remove(key)
+        ApplyDraft.save(platform, draftKey, values, today)
     }
 
     /** Validates the current step with the shared Ugandan admission rules */
@@ -124,7 +135,9 @@ fun ApplicationWizard(
         banner = null
         scope.launch {
             try {
-                onSubmitted(api.submitApplication(ApplicationForm.build(cls, values), doc))
+                val response = api.submitApplication(ApplicationForm.build(cls, values), doc)
+                ApplyDraft.clear(platform, draftKey)
+                onSubmitted(response)
             } catch (e: ValidationException) {
                 errors.clear()
                 errors.putAll(e.errors)
@@ -180,6 +193,21 @@ fun ApplicationWizard(
 
     if (compact) Text("Step ${step + 1} of 4 - ${steps[step]}", color = Brand.Navy900, fontWeight = FontWeight.SemiBold)
     banner?.let { Notice(it, Brand.ErrBg, Brand.Err) }
+    if (restored) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) {
+                Notice("We kept what you typed earlier on this device. Check it, attach the document again, and continue.")
+            }
+            TextButton(onClick = {
+                ApplyDraft.clear(platform, draftKey)
+                values.clear()
+                values.putAll(ApplicationForm.defaults(cls, today.year))
+                errors.clear()
+                step = 0
+                restored = false
+            }) { Text("Start again", color = Brand.Err) }
+        }
+    }
 
     // ---------------- Steps ----------------
     Card {
@@ -337,18 +365,55 @@ private fun UceStep(compact: Boolean, v: (String) -> String, set: (String, Strin
         { FormField("UNEB centre number", v(Keys.UCE_CENTRE), { x -> set(Keys.UCE_CENTRE, x) }, errors[Keys.UCE_CENTRE], it, placeholder = "U0001") },
         { FormField("UCE index number", v(Keys.UCE_INDEX), { x -> set(Keys.UCE_INDEX, x) }, errors[Keys.UCE_INDEX], it, placeholder = "U0001/001") },
     )
-    FieldPair(
-        compact,
-        { FormField("Year of UCE", v(Keys.UCE_YEAR), { x -> set(Keys.UCE_YEAR, x) }, errors[Keys.UCE_YEAR], it, keyboardType = KeyboardType.Number) },
-        { FormField("Aggregate (best 8 subjects)", v(Keys.UCE_AGGREGATE), { x -> set(Keys.UCE_AGGREGATE, x) }, errors[Keys.UCE_AGGREGATE], it, placeholder = "e.g., 14", keyboardType = KeyboardType.Number) },
-    )
-    SelectField("Division", listOf("1", "2", "3", "4").map { it to "Division $it" }, v(Keys.UCE_DIVISION), { set(Keys.UCE_DIVISION, it) }, error = errors[Keys.UCE_DIVISION])
+    FormField("Year of UCE", v(Keys.UCE_YEAR), { set(Keys.UCE_YEAR, it) }, errors[Keys.UCE_YEAR], keyboardType = KeyboardType.Number)
+    Text("Online applications take the new UCE results (${Uce.FIRST_NEW_YEAR} or later). For older results please contact the Admissions Office.", color = Brand.Muted, fontSize = 13.sp)
 
+    SectionTitle("UCE grades")
+    Text("Her grade in each subject, as on the result slip (A to E).", color = Brand.Muted, fontSize = 13.sp)
+    val gradeOptions = listOf("" to "Choose…") + Uce.levels.map { it to it }
+    Text("Compulsory subjects", color = Brand.Crimson, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+    Uce.compulsory.indices.chunked(2).forEach { pair ->
+        FieldPair(
+            compact,
+            { m -> SelectField(Uce.compulsory[pair[0]], gradeOptions, v(Keys.uceGrade(pair[0])), { x -> set(Keys.uceGrade(pair[0]), x) }, m) },
+            { m -> if (pair.size > 1) SelectField(Uce.compulsory[pair[1]], gradeOptions, v(Keys.uceGrade(pair[1])), { x -> set(Keys.uceGrade(pair[1]), x) }, m) },
+        )
+    }
+    Text("Optional subjects she took (one or two)", color = Brand.Crimson, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+    repeat(Uce.MAX_ELECTIVES) { j ->
+        FieldPair(
+            compact,
+            { m ->
+                SelectField(
+                    "Optional subject ${j + 1}", listOf("" to (if (j == 0) "Choose…" else "None")) + Uce.electives.map { it to it },
+                    v(Keys.uceOptSubject(j)), { x -> set(Keys.uceOptSubject(j), x) }, m,
+                )
+            },
+            { m -> SelectField("Grade", gradeOptions, v(Keys.uceOptGrade(j)), { x -> set(Keys.uceOptGrade(j), x) }, m) },
+        )
+    }
+    errors[Keys.UCE_GRADES]?.let { Text(it, color = Brand.Err, fontSize = 13.sp) }
+
+    // The combinations her grades qualify her for
     SectionTitle("Choose a subject combination")
-    Text("Every student also takes General Paper. Principal Mathematics is always taken with Sub-ICT.", color = Brand.Muted, fontSize = 13.sp)
+    Text(
+        "Sciences: B or better in each subject of the combination. Humanities: C or better. She can only take subjects she took at " +
+            "O' Level, except Economics, which needs C or better in Mathematics. Every student also takes General Paper.",
+        color = Brand.Muted, fontSize = 13.sp,
+    )
+    val grades = ApplicationForm.uceGrades(allFields(v))
+    val complete = Uce.compulsory.all { it in grades } && grades.keys.any { it in Uce.electives }
+    val eligible = if (complete) Uce.eligible(grades) else School.combinations
+    if (!complete) Text("Choose her grades in all the compulsory subjects and at least one optional subject to see the combinations she qualifies for.", color = Brand.Navy900, fontSize = 13.sp)
+    else if (eligible.isEmpty()) Text(Uce.NONE_ELIGIBLE, color = Brand.Err, fontSize = 13.sp)
+    else Text("She qualifies for ${eligible.size} combination${if (eligible.size > 1) "s" else ""}. Choose the one for this application.", color = Brand.Ok, fontSize = 13.sp)
+    // A combination chosen before the grades changed, that she no longer qualifies for, is cleared
+    val stale = complete && v(Keys.COMBINATION).isNotEmpty() && eligible.none { it.code == v(Keys.COMBINATION) }
+    LaunchedEffect(stale) { if (stale) set(Keys.COMBINATION, "") }
     UaceSection.entries.forEach { section ->
-        Text(section.name, color = Brand.Crimson, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-        School.combinations.filter { it.section == section }.forEach { c ->
+        val here = eligible.filter { it.section == section }
+        if (here.isNotEmpty()) Text(section.label, color = Brand.Crimson, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+        here.forEach { c ->
             val selected = v(Keys.COMBINATION) == c.code
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
@@ -361,12 +426,18 @@ private fun UceStep(compact: Boolean, v: (String) -> String, set: (String, Strin
                 RadioButton(selected, { set(Keys.COMBINATION, c.code) }, colors = RadioButtonDefaults.colors(selectedColor = Brand.Crimson))
                 Column {
                     Text(c.code, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = Brand.Navy900)
-                    Text("${c.principals.joinToString(", ")} + ${c.subsidiary.label}", color = Brand.Muted, fontSize = 13.sp)
+                    Text(c.subjectsText, color = Brand.Muted, fontSize = 13.sp)
                 }
             }
         }
     }
     errors[Keys.COMBINATION]?.let { Text(it, color = Brand.Err, fontSize = 13.sp) }
+}
+
+/** The form fields the UCE grades are read from */
+private fun allFields(v: (String) -> String): Map<String, String> = buildMap {
+    Uce.compulsory.indices.forEach { put(Keys.uceGrade(it), v(Keys.uceGrade(it))) }
+    repeat(Uce.MAX_ELECTIVES) { j -> put(Keys.uceOptSubject(j), v(Keys.uceOptSubject(j))); put(Keys.uceOptGrade(j), v(Keys.uceOptGrade(j))) }
 }
 
 @Composable
@@ -399,7 +470,7 @@ private fun Summary(cls: EntryClass, values: Map<String, String>) {
         SummaryLine("LIN", app.learner.lin)
         SummaryLine("Parent", "${app.guardian.fullName}, ${app.guardian.phone}" + (app.guardian.idText.takeIf { it.isNotEmpty() }?.let { ", $it" } ?: ""))
         app.ple?.let { SummaryLine("PLE", "${it.indexNumber}, Aggregate ${it.aggregate}, Division ${it.division}") }
-        app.uce?.let { SummaryLine("UCE", "${it.indexNumber}, Aggregate ${it.aggregate}, Division ${it.division}") }
+        app.uce?.let { SummaryLine("UCE", "${it.indexNumber}, " + Uce.summary(app.aLevel?.combinationCode, it.grades).ifEmpty { "levels not entered" }) }
         app.aLevel?.let { SummaryLine("Combination", "${it.combinationCode} - ${it.principals.joinToString(", ")} + ${it.subsidiary.label}") }
         app.transfer?.let { SummaryLine("Transfer", "From ${it.currentSchool} (${it.currentClass}) to ${cls.label}") }
     }
@@ -410,5 +481,41 @@ private fun SummaryLine(label: String, value: String) {
     Row {
         Text("$label: ", color = Brand.Muted, fontSize = 14.sp)
         Text(value, color = Brand.Navy900, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** The unfinished application form kept on the parent's device (browser storage), for about a month at most */
+private object ApplyDraft {
+    private const val SAVED_ON = "_savedOn"
+    // Plain text, one field per line: key, a tab, the value (line breaks inside a value kept as \n)
+    private fun encode(map: Map<String, String>) = map.entries.joinToString("\n") { (k, v) ->
+        k + "\t" + v.replace("\\", "\\\\").replace("\n", "\\n").replace("\t", " ")
+    }
+
+    private fun decode(text: String): Map<String, String> = text.split("\n").mapNotNull { line ->
+        val tab = line.indexOf('\t').takeIf { it > 0 } ?: return@mapNotNull null
+        line.substring(0, tab) to line.substring(tab + 1).replace("\\n", "\n").replace("\\\\", "\\")
+    }.toMap()
+
+    private fun iso(d: ug.bweranyangi.shared.validation.SimpleDate) = ug.bweranyangi.portal.staff.isoDate(d.year, d.month, d.day)
+
+    fun load(platform: PortalPlatform, key: String, today: ug.bweranyangi.shared.validation.SimpleDate): Map<String, String>? = runCatching {
+        val map = decode(platform.storageGet(key) ?: return null)
+        // Older than about a month: start fresh
+        val saved = map[SAVED_ON].orEmpty().split('-').mapNotNull { it.toIntOrNull() }
+        fun days(y: Int, m: Int, d: Int) = y * 372 + m * 31 + d
+        if (saved.size != 3 || days(today.year, today.month, today.day) - days(saved[0], saved[1], saved[2]) > 31) {
+            platform.storageSet(key, null)
+            return null
+        }
+        map - SAVED_ON
+    }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    fun save(platform: PortalPlatform, key: String, values: Map<String, String>, today: ug.bweranyangi.shared.validation.SimpleDate) {
+        runCatching { platform.storageSet(key, encode(values + (SAVED_ON to iso(today)))) }
+    }
+
+    fun clear(platform: PortalPlatform, key: String) {
+        runCatching { platform.storageSet(key, null) }
     }
 }

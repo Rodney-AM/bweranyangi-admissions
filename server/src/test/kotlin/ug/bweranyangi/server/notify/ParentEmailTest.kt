@@ -49,7 +49,7 @@ class ParentEmailTest {
             assertFalse("\n\n\n" in e.text, "no double blank lines in $name")
         }
         val admitted = emails.getValue("admitted")
-        listOf("UGX 300,000", "15 Jan 2027", "Stanbic Bank", "9030012345678", "Bushenyi", "BGS/S1/2027/001", "bank receipt").forEach {
+        listOf("UGX 300,000", "15 January 2027", "Stanbic Bank", "9030012345678", "Bushenyi", "BGS/S1/2027/001", "bank receipt").forEach {
             assertTrue(it in admitted.text, "$it in admission email")
         }
         assertTrue(EmailHtml.badge.size > 1000, "badge picture is packed with the server")

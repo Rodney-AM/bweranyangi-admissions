@@ -36,6 +36,7 @@ import kotlinx.html.p
 import kotlinx.html.section
 import kotlinx.io.readByteArray
 import org.slf4j.LoggerFactory
+import kotlinx.coroutines.launch
 import ug.bweranyangi.server.admissions.AdmissionsService
 import ug.bweranyangi.server.admissions.ApplicationRepository
 import ug.bweranyangi.server.admissions.DemoApplicants
@@ -64,6 +65,7 @@ import ug.bweranyangi.server.web.portalApply
 import ug.bweranyangi.server.admissions.publicApi
 import ug.bweranyangi.server.admissions.PrintTokens
 import ug.bweranyangi.server.auth.AuthService
+import ug.bweranyangi.server.auth.currentUser
 import ug.bweranyangi.server.auth.accountApi
 import ug.bweranyangi.server.common.PublicLimits
 import ug.bweranyangi.server.common.clientIp
@@ -101,6 +103,8 @@ import ug.bweranyangi.shared.validation.ApplicationValidator
 private val log = LoggerFactory.getLogger("Bweras")
 
 fun main() {
+    // Dates and times follow Uganda, whatever the host's clock is set to
+    java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(ug.bweranyangi.server.common.SchoolTime.ZONE))
     // Photos uploaded through the website are resized on the server without a screen
     System.setProperty("java.awt.headless", "true")
     val config = AppConfig.fromEnv()
@@ -113,9 +117,27 @@ fun Application.bwerasModule(config: AppConfig) {
     val db = DatabaseFactory.init(config)
     ug.bweranyangi.server.db.FileMirror.init(db, config)
     val repo = ApplicationRepository(db)
-    val notifier = ParentNotifier(SmsService(config), EmailService(config), simulate = config.isDemo)
+    val smsService = SmsService(config)
+    val emailService = EmailService(config)
+    val notifier = ParentNotifier(smsService, emailService, simulate = config.isDemo)
     val admissions = AdmissionsService(repo, config, db, notifier)
-    val auth = AuthService(db)
+    val followUp = ug.bweranyangi.server.admissions.FollowUpService(repo, admissions, notifier, db)
+    // The Director of Studies signs in with a code from an authenticator app too (live site; not the demo)
+    val auth = AuthService(db, twoStepFor = { it.role == Role.Admin && !config.isDemo })
+    config.resetTwoStep?.let { name ->
+        if (auth.resetTwoStep(name)) log.warn("Two-step sign-in cleared for {} (BWERAS_RESET_TWO_STEP): set it up again at the next sign-in, then remove the setting", name)
+    }
+    // Alerts when the server needs attention (disk, database, errors, SMS failing); see docs/ALERTS.md
+    ug.bweranyangi.server.common.ErrorCounter.install()
+    val health = ug.bweranyangi.server.common.HealthWatch(config, db, smsService, emailService, {
+        auth.list().filter { it.role == Role.Admin && it.active }.mapNotNull { it.phone }
+    })
+    launch {
+        while (true) {
+            kotlinx.coroutines.delay(10 * 60_000L)
+            runCatching { health.check() }.onFailure { log.warn("Health check failed", it) }
+        }
+    }
     PrintTokens.configure(config.signingKey, auth::byId)
     // Demo staff accounts (demo mode only - never on the live site)
     if (config.isDemo) {
@@ -141,13 +163,13 @@ fun Application.bwerasModule(config: AppConfig) {
                 val seq = repo.countAdmitted(app.entryClass) + 1
                 app.copy(admissionNumber = "BGS/${app.entryClass.name}/${ug.bweranyangi.shared.school.Admissions.INTAKE_YEAR}/" + seq.toString().padStart(3, '0'))
             } else app
-            repo.save(numbered)
+            repo.save(numbered, history = false)
         }
         if (missing.isNotEmpty()) log.info("Added {} demo applications", missing.size)
         // Full boarding: earlier sample learners marked as day scholars become boarders
         repo.list(ug.bweranyangi.shared.model.EntryClass.entries)
             .filter { it.id.startsWith("demo-") && it.residence != ug.bweranyangi.shared.model.Residence.Boarding }
-            .forEach { repo.save(it.copy(residence = ug.bweranyangi.shared.model.Residence.Boarding)) }
+            .forEach { repo.save(it.copy(residence = ug.bweranyangi.shared.model.Residence.Boarding), history = false) }
     }
     if (config.isDemo) {
         admissions.seedDemoSettings()
@@ -166,6 +188,16 @@ fun Application.bwerasModule(config: AppConfig) {
     log.info("  Admissions dashboard: staff sign-in at /portal/#/admissions (Admin or Admissions officer accounts){}", if (config.staffToken.isNullOrBlank()) "" else " - legacy STAFF_TOKEN also accepted")
     if (config.isDemo) log.info("  Demo staff logins (password demo1234): dos, admissions")
     log.info("==============================================================")
+
+    // Commitment fee reminders: checked every hour (sent between 8 am and 7 pm Kampala time)
+    launch {
+        while (true) {
+            kotlinx.coroutines.delay(5 * 60_000L)
+            runCatching { followUp.sendFeeReminders() }.onFailure { log.warn("Fee reminders failed", it) }
+            runCatching { followUp.retryFailedSms() }.onFailure { log.warn("SMS retries failed", it) }
+            kotlinx.coroutines.delay(55 * 60_000L)
+        }
+    }
 
     install(CallLogging)
     // Compress text, scripts, JSON and the portal's WebAssembly (images are already compressed)
@@ -217,6 +249,14 @@ fun Application.bwerasModule(config: AppConfig) {
         status(HttpStatusCode.NotFound) { call, _ ->
             if (!call.request.local.uri.startsWith("/api/")) call.respondPage("Page not found", HttpStatusCode.NotFound) { notFoundPage() }
         }
+    }
+
+    // Change history: every change made through the API is recorded under the signed-in person's name
+    intercept(io.ktor.server.application.ApplicationCallPipeline.Call) {
+        val c = context
+        if (!c.request.local.uri.startsWith("/api/") || c.request.local.method == io.ktor.http.HttpMethod.Get) return@intercept proceed()
+        val who = c.currentUser(auth)?.let { "${it.fullName} (${it.username})" }
+        kotlinx.coroutines.withContext(ug.bweranyangi.server.admissions.ChangeHistory.Actor.element(who)) { proceed() }
     }
 
     routing {
@@ -308,7 +348,7 @@ fun Application.bwerasModule(config: AppConfig) {
         }
         get("/admissions") {
             // Admission dates the school has put in the calendar (recent and coming)
-            val since = java.time.LocalDate.now().minusDays(180).toString()
+            val since = ug.bweranyangi.server.common.SchoolTime.today().minusDays(180).toString()
             val dates = (website.pastEvents() + website.upcomingEvents())
                 .filter { it.category == ug.bweranyangi.shared.website.EventCategory.Admissions && (it.endDate ?: it.date) >= since }
                 .sortedBy { it.date }
@@ -406,15 +446,19 @@ fun Application.bwerasModule(config: AppConfig) {
             cacheControl { url -> listOf(io.ktor.http.CacheControl.MaxAge(if (url.path.endsWith(".wasm")) 30 * 24 * 3600 else 600)) }
         }
 
-        admissionsApi(admissions, config, auth, notifier)
-        admissionLists(admissions)
+        admissionsApi(admissions, followUp, config, auth, notifier)
+        admissionLists(admissions, followUp)
         if (config.isDemo) demoMessages()
         publicApi(admissions, config)
         accountApi(auth)
         previewRoutes(auth)
         websiteAdminApi(auth, website)
 
-        get("/health") { call.respond(mapOf("status" to "ok")) }
+        // For an uptime monitor (UptimeRobot): 200 when all is well, 503 when the server needs attention
+        get("/health") {
+            val r = health.report()
+            call.respond(if (r.database) HttpStatusCode.OK else HttpStatusCode.ServiceUnavailable, r)
+        }
         desktopApp(config)
     }
 }

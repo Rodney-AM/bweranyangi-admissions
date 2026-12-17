@@ -33,6 +33,7 @@ import ug.bweranyangi.shared.model.BalanceResult
 import ug.bweranyangi.shared.model.Guardian
 import ug.bweranyangi.shared.model.Learner
 import ug.bweranyangi.shared.model.Streams
+import ug.bweranyangi.shared.school.School
 import ug.bweranyangi.shared.model.WalkInDetails
 import ug.bweranyangi.shared.model.WalkInRequest
 import ug.bweranyangi.shared.model.AdmissionMetrics
@@ -50,6 +51,7 @@ import ug.bweranyangi.shared.model.FeeReceiptRequest
 import ug.bweranyangi.shared.model.FeeStatus
 import ug.bweranyangi.shared.model.NoticeChannel
 import ug.bweranyangi.shared.model.ParentMessages
+import kotlinx.coroutines.sync.withLock
 import ug.bweranyangi.shared.model.ParentNotice
 import ug.bweranyangi.shared.school.Admissions
 import ug.bweranyangi.shared.validation.ApplicationValidator
@@ -71,7 +73,7 @@ class AdmissionsService(
 
     private val uploadsDir = File(config.dataDir, "uploads").apply { mkdirs() }
 
-    fun today(): SimpleDate = LocalDate.now().let { SimpleDate(it.year, it.monthValue, it.dayOfMonth) }
+    fun today(): SimpleDate = ug.bweranyangi.server.common.SchoolTime.today().let { SimpleDate(it.year, it.monthValue, it.dayOfMonth) }
 
     fun now(): String = Instant.now().toString()
 
@@ -79,7 +81,12 @@ class AdmissionsService(
         "${cls.slug}-${Admissions.INTAKE_YEAR}-" + UUID.randomUUID().toString().replace("-", "").take(8)
 
     /** Validates and stores a new application. Returns the saved application or the validation errors. */
-    fun submit(app: Application, document: UploadedFile?): Pair<Application?, ValidationResult> {
+    fun submit(submitted: Application, document: UploadedFile?): Pair<Application?, ValidationResult> {
+        // The combination's subjects come from the school's own list, whatever the app sent
+        // and her UCE grades are cleaned (capital letters, known subjects only)
+        val app = (submitted.aLevel?.let { a ->
+            School.combination(a.combinationCode)?.let { c -> submitted.copy(aLevel = ug.bweranyangi.shared.model.ALevelChoice(c.code, c.section, c.principals, c.subsidiary)) }
+        } ?: submitted).let { a -> a.uce?.let { u -> a.copy(uce = u.copy(grades = ug.bweranyangi.shared.model.Uce.clean(u.grades))) } ?: a }
         val errors = ApplicationValidator.validate(app, today()).errors.toMutableMap()
         if (document == null || document.bytes.isEmpty()) {
             errors["document"] = if (app.entryClass.isTransfer) "Upload the latest report card" else "Upload the result slip"
@@ -104,8 +111,20 @@ class AdmissionsService(
             )
         }
 
+        // The same exam index number (and year) twice for the same intake: the same rule as the LIN above
+        findSameIndex(app)?.let { existing ->
+            if (existing.guardian.phone == app.guardian.phone) return existing to ValidationResult(emptyMap())
+            val field = if (app.ple != null) "ple.indexNumber" else if (app.uce != null) "uce.indexNumber" else "learner.lin"
+            return null to ValidationResult(
+                mapOf(
+                    field to "An application with this index number has already been received for this intake. " +
+                        "Use the reference in the SMS to track it, or call the school.",
+                ),
+            )
+        }
+
         val storedPath = storeDocument(app.id, document!!)
-        val saved = repo.save(app.copy(documentPath = storedPath, late = settings().isLate(app.entryClass, LocalDate.now().toString())))
+        val saved = repo.save(app.copy(documentPath = storedPath, late = settings().isLate(app.entryClass, ug.bweranyangi.server.common.SchoolTime.today().toString())))
         return saved to ValidationResult(emptyMap())
     }
 
@@ -116,6 +135,17 @@ class AdmissionsService(
         val intake = app.id.substringBeforeLast('-')
         return repo.list(listOf(app.entryClass)).firstOrNull {
             it.id != app.id && it.id.substringBeforeLast('-') == intake && it.learner.lin.trim().uppercase() == lin
+        }
+    }
+
+    /** An earlier application in the same class and intake with the same exam index number and exam year */
+    private fun findSameIndex(app: Application): Application? {
+        val index = app.examIndex ?: return null
+        val year = app.ple?.examYear ?: app.uce?.examYear
+        val intake = app.id.substringBeforeLast('-')
+        return repo.list(listOf(app.entryClass)).firstOrNull {
+            it.id != app.id && it.id.substringBeforeLast('-') == intake && it.examIndex == index &&
+                (year == null || (it.ple?.examYear ?: it.uce?.examYear) == year)
         }
     }
 
@@ -138,7 +168,7 @@ class AdmissionsService(
     }
 
     @Synchronized
-    private fun addNotices(id: String, notices: List<ug.bweranyangi.shared.model.ParentNotice>): Application? {
+    fun addNotices(id: String, notices: List<ug.bweranyangi.shared.model.ParentNotice>): Application? {
         val app = repo.find(id) ?: return null
         return repo.save(app.copy(notices = app.notices + notices, updatedAt = now()))
     }
@@ -165,7 +195,7 @@ class AdmissionsService(
         val apps = list(group)
         val admitted = apps.filter { it.status == ApplicationStatus.Admitted }
         val awaiting = admitted.filter { it.commitmentFee?.received != true }
-        val todayIso = LocalDate.now().toString()
+        val todayIso = ug.bweranyangi.server.common.SchoolTime.today().toString()
         return ApplicationStats(
             total = apps.size,
             pendingReview = apps.count { it.status == ApplicationStatus.Submitted || it.status == ApplicationStatus.UnderReview },
@@ -178,11 +208,47 @@ class AdmissionsService(
             notAdmitted = apps.count { it.status == ApplicationStatus.Rejected },
             late = apps.count { it.late },
             places = settings().placesFor(group.entryClass),
+            reported = admitted.count { it.reported },
+            interviewsPending = apps.count { it.interview != null && it.interview?.done != true &&
+                (it.status == ApplicationStatus.Submitted || it.status == ApplicationStatus.UnderReview) },
         )
     }
 
     /** Admit / decline / review. Admitting sets the commitment fee and (if set up) texts the parent. */
     suspend fun decide(id: String, status: ApplicationStatus, note: String?, by: UserProfile?, notifyParent: Boolean = true): Application? {
+        // One decision at a time: two staff admitting at the same moment must not get the same admission number,
+        // the same last place or the same bed. The messages to the parent go out after, outside the lock.
+        val (app, saved0) = decisionLock.withLock { decideLocked(id, status, note) } ?: return null
+        var saved = saved0
+        val s = settings()
+        val newlyAdmitted = status == ApplicationStatus.Admitted && app.status != ApplicationStatus.Admitted
+        if (newlyAdmitted && notifyParent && s.autoNotify && notifier.anyEnabled && !saved.parentNotified) {
+            // Admission is saved even if the message cannot go out; the dashboard then shows "not yet told"
+            saved = try { notify(saved.id, send = true, by = by) ?: saved } catch (e: BadRequestException) { saved }
+        }
+        // Waiting list and "not admitted" are told too (once per outcome)
+        val newOutcome = status != app.status && (status == ApplicationStatus.Waitlisted || status == ApplicationStatus.Rejected)
+        if (newOutcome && notifyParent && s.autoNotify && notifier.anyEnabled && !saved.toldAbout(kindFor(status))) {
+            saved = try { notify(saved.id, send = true, by = by) ?: saved } catch (e: BadRequestException) { saved }
+        }
+        return saved
+    }
+
+    /** Serialises decisions (see [decide]) */
+    private val decisionLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * The next free admission number for a class, e.g. BGS/S1/2027/138: one more than the highest number given so far
+     * in this intake. Numbers are never reused, also when a place is released.
+     */
+    fun nextAdmissionNumber(cls: EntryClass): String {
+        val prefix = "BGS/${cls.name}/${Admissions.INTAKE_YEAR}/"
+        val highest = repo.admissionNumbers(cls).filter { it.startsWith(prefix) }
+            .mapNotNull { it.removePrefix(prefix).toIntOrNull() }.maxOrNull() ?: 0
+        return prefix + (highest + 1).toString().padStart(3, '0')
+    }
+
+    private fun decideLocked(id: String, status: ApplicationStatus, note: String?): Pair<Application, Application>? {
         val app = repo.find(id) ?: return null
         if (app.placeConfirmed && status != ApplicationStatus.Admitted) {
             throw BadRequestException("The commitment fee for this learner has been received. Undo the fee receipt first.")
@@ -198,8 +264,7 @@ class AdmissionsService(
             }
         }
         val admissionNumber = if (status == ApplicationStatus.Admitted && app.admissionNumber == null) {
-            val seq = repo.countAdmitted(app.entryClass) + 1
-            "BGS/${app.entryClass.name}/${Admissions.INTAKE_YEAR}/" + seq.toString().padStart(3, '0')
+            nextAdmissionNumber(app.entryClass)
         } else {
             app.admissionNumber
         }
@@ -219,17 +284,7 @@ class AdmissionsService(
             ),
         )
         if (admitted) saved = placeIfMissing(saved.id) ?: saved
-        val newlyAdmitted = status == ApplicationStatus.Admitted && app.status != ApplicationStatus.Admitted
-        if (newlyAdmitted && notifyParent && s.autoNotify && notifier.anyEnabled && !saved.parentNotified) {
-            // Admission is saved even if the message cannot go out; the dashboard then shows "not yet told"
-            saved = try { notify(saved.id, send = true, by = by) ?: saved } catch (e: BadRequestException) { saved }
-        }
-        // Waiting list and "not admitted" are told too (once per outcome)
-        val newOutcome = status != app.status && (status == ApplicationStatus.Waitlisted || status == ApplicationStatus.Rejected)
-        if (newOutcome && notifyParent && s.autoNotify && notifier.anyEnabled && !saved.toldAbout(kindFor(status))) {
-            saved = try { notify(saved.id, send = true, by = by) ?: saved } catch (e: BadRequestException) { saved }
-        }
-        return saved
+        return app to saved
     }
 
     // ------------------------------------------------------------------ streams and houses
@@ -311,7 +366,7 @@ class AdmissionsService(
         if (app.stream != null && hasBed(app, s)) return app
         val others = admittedAll().filter { it.id != app.id }
         val sameClass = others.filter { it.entryClass == app.entryClass }
-        val stream = app.stream ?: run {
+        val stream = app.stream ?: comboStream(app) ?: run {
             val cap = s.capacityFor(app.entryClass)
             val count = sameClass.groupingBy { it.stream }.eachCount()
             val n = Streams.needed(sameClass.size + 1, cap)
@@ -364,6 +419,11 @@ class AdmissionsService(
         return dormitoryReport()
     }
 
+    /** S.5: the stream follows the combination (humanities A, combinations with Biology B, Physics / Mathematics C) */
+    private fun comboStream(app: Application): String? =
+        if (app.entryClass != EntryClass.S5) null
+        else School.combination(app.aLevel?.combinationCode ?: app.walkIn?.combination)?.stream
+
     /** Places every admitted learner still without a stream or a bed (all classes), in admission order */
     fun allocateAllMissing(): Int = EntryClass.entries.sumOf { allocateMissing(it) }
 
@@ -378,6 +438,17 @@ class AdmissionsService(
         val learners = repo.list(listOf(cls))
             .filter { it.status == ApplicationStatus.Admitted }
             .sortedWith(compareBy<Application> { it.score ?: 99 }.thenBy { it.learner.fullName.lowercase() })
+        if (cls == EntryClass.S5) {
+            // S.5 streams follow the combinations, not the numbers
+            var moved = 0
+            val placed = learners.map { a ->
+                val st = comboStream(a) ?: a.stream ?: "A"
+                if (a.stream != st) { moved++; repo.save(a.copy(stream = st, updatedAt = now())) }
+                st
+            }
+            log.info("{} set {} streams by combination: {} learners, {} moved", by.username, cls.label, learners.size, moved)
+            return BalanceResult(cls.label, placed.groupingBy { it }.eachCount().toSortedMap(Streams.order), moved)
+        }
         val n = Streams.needed(learners.size, settings().capacityFor(cls))
         var moved = 0
         val placed = learners.mapIndexed { i, a ->
@@ -425,7 +496,7 @@ class AdmissionsService(
             residence = ug.bweranyangi.shared.model.Residence.Boarding, // full boarding school
             status = ApplicationStatus.UnderReview,
             source = ApplicationSource.WalkIn,
-            late = settings().isLate(r.entryClass, LocalDate.now().toString()),
+            late = settings().isLate(r.entryClass, ug.bweranyangi.server.common.SchoolTime.today().toString()),
             walkIn = WalkInDetails(
                 previousSchool = r.previousSchool.trim(), indexNumber = r.indexNumber.trim().takeIf { it.isNotEmpty() },
                 aggregate = r.aggregate, division = r.division.trim().takeIf { it.isNotEmpty() },
@@ -481,8 +552,8 @@ class AdmissionsService(
     }
 
     private fun dueDate(s: AdmissionSettings): String =
-        s.deadline.takeIf { it.length == 10 && it > LocalDate.now().toString() }
-            ?: LocalDate.now().plusDays(s.daysToPay.coerceIn(1, 120).toLong()).toString()
+        s.deadline.takeIf { it.length == 10 && it > ug.bweranyangi.server.common.SchoolTime.today().toString() }
+            ?: ug.bweranyangi.server.common.SchoolTime.today().plusDays(s.daysToPay.coerceIn(1, 120).toLong()).toString()
 
     /** Records (or undoes) the bank receipt for the commitment fee - this confirms the place */
     fun recordFee(id: String, r: FeeReceiptRequest, by: UserProfile): Application? {
@@ -493,8 +564,16 @@ class AdmissionsService(
             val receipt = r.receiptNumber.trim()
             if (receipt.isEmpty()) throw BadRequestException("Enter the bank receipt / deposit slip number")
             if (r.amountPaidUgx <= 0) throw BadRequestException("Enter the amount paid")
-            if (!Regex("""\d{4}-\d{2}-\d{2}""").matches(r.paidOn) || r.paidOn > LocalDate.now().toString()) {
+            if (!Regex("""\d{4}-\d{2}-\d{2}""").matches(r.paidOn) || r.paidOn > ug.bweranyangi.server.common.SchoolTime.today().toString()) {
                 throw BadRequestException("Enter the date paid (not in the future)")
+            }
+            // One bank slip pays for one learner: the same receipt number twice is a typing mistake or a reused slip
+            receiptUsedBy(receipt, except = app.id)?.let { other ->
+                throw BadRequestException(
+                    "Receipt $receipt is already recorded for ${other.learner.fullName} (${other.entryClass.label}" +
+                        (other.admissionNumber?.let { ", $it" } ?: "") + "). Check the number on the bank slip. " +
+                        "If it was recorded for her by mistake, the Director of Studies can undo it there first.",
+                )
             }
             fee.copy(
                 status = FeeStatus.Received, receiptNumber = receipt, amountPaidUgx = r.amountPaidUgx, paidOn = r.paidOn,
@@ -506,6 +585,19 @@ class AdmissionsService(
         }
         return repo.save(app.copy(commitmentFee = updated, updatedAt = now()))
     }
+
+    /** The change history of an application, or of the settings ([ChangeHistory.SETTINGS]), newest first */
+    fun history(subject: String): List<ug.bweranyangi.shared.model.HistoryEntry> = ChangeHistory.list(db, subject)
+
+    /** The learner whose commitment fee was already recorded with this receipt number (spaces, dashes and case ignored) */
+    fun receiptUsedBy(receipt: String, except: String? = null): Application? {
+        val key = receiptKey(receipt).takeIf { it.isNotEmpty() } ?: return null
+        return repo.list(EntryClass.entries).firstOrNull { a ->
+            a.id != except && a.commitmentFee?.received == true && a.commitmentFee?.receiptNumber?.let(::receiptKey) == key
+        }
+    }
+
+    private fun receiptKey(r: String) = r.filter { it.isLetterOrDigit() }.uppercase()
 
     /** Which message goes with an outcome */
     private fun kindFor(status: ApplicationStatus): NoticeKind? = when (status) {
@@ -583,7 +675,7 @@ class AdmissionsService(
             places = places,
         )
         val classes = EntryClass.entries.map { c -> of(c.label, all.filter { it.entryClass == c }, s.placesFor(c)) }
-        val since = LocalDate.now().minusDays(60).toString()
+        val since = ug.bweranyangi.server.common.SchoolTime.today().minusDays(60).toString()
         val perDay = all.filter { it.createdAt.take(10) >= since }
             .groupBy { it.createdAt.take(10) }
             .toSortedMap()
@@ -634,7 +726,15 @@ class AdmissionsService(
     private fun store(clean: AdmissionSettings) {
         val json = BwerasJson.encodeToString(AdmissionSettings.serializer(), clean)
         transaction(db) {
-            val exists = WebItemsTable.selectAll().where { WebItemsTable.id eq settingsId }.count() > 0
+            val before = WebItemsTable.selectAll().where { WebItemsTable.id eq settingsId }.firstOrNull()?.get(WebItemsTable.payload)
+            val exists = before != null
+            // Changes made by a person go in the change history (not the demo set-up at start-up)
+            ChangeHistory.Actor.current.get()?.let { who ->
+                ChangeHistory.record(
+                    ChangeHistory.SETTINGS, before?.let { BwerasJson.parseToJsonElement(it) }, BwerasJson.parseToJsonElement(json), who,
+                    first = "Settings saved",
+                )
+            }
             if (exists) {
                 WebItemsTable.update({ WebItemsTable.id eq settingsId }) { it[payload] = json; it[sortKey] = now() }
             } else {
@@ -660,7 +760,7 @@ class AdmissionsService(
     fun seedDemoSettings() {
         if (transaction(db) { WebItemsTable.selectAll().where { WebItemsTable.id eq settingsId }.count() } > 0) return
         val demo = AdmissionSettings(
-            oLevelFeeUgx = 300_000, aLevelFeeUgx = 300_000, daysToPay = 14,
+            daysToPay = 14,
             bankName = "Example Bank (demo)", accountNumber = "0000000000", branch = "Bushenyi",
         )
         val json = BwerasJson.encodeToString(AdmissionSettings.serializer(), demo)

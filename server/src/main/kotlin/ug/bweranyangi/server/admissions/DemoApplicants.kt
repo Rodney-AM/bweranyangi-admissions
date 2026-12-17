@@ -221,7 +221,7 @@ internal object DemoApplicants {
         }
 
         // ---------------------------------------------------------------- S.5: about 150
-        val combos = listOf("PCM/ICT" to 14, "BCM/ICT" to 16, "PEM/ICT" to 8, "BCA/SM" to 8, "MEE/ICT" to 12, "HLD/ICT" to 10, "HLD/SM" to 8, "HEntD/SM" to 12, "HEntK/SM" to 12)
+        val combos = listOf("PCM/ICT" to 14, "BCM/ICT" to 16, "PEM/ICT" to 8, "BAC/SM" to 8, "MEE/ICT" to 12, "HLD/ICT" to 10, "HEG/SM" to 8, "HED/SM" to 12, "GEE/SM" to 12)
             .filter { School.combination(it.first) != null }
         fun combo(): String { var x = r.nextInt(combos.sumOf { it.second }); for ((c, w) in combos) { if (x < w) return c; x -= w }; return combos[0].first }
         for (n in 1..150) {
@@ -253,7 +253,7 @@ internal object DemoApplicants {
                 learner = Learner(name, LocalDate.of(2008, 9, 1).plusDays(r.nextInt(600).toLong()).toString(), "Ugandan", "LIN2022S5G" + n.toString().padStart(4, '0'), null, r.religion()),
                 guardian = r.guardian(surname, district, person),
                 residence = Residence.Boarding.also { r.nextDouble() }, // full boarding; the draw keeps the same sample learners as before
-                uce = UceResults(school, centre, "$centre/" + (1 + r.nextInt(250)).toString().padStart(3, '0'), 2025, agg, division),
+                uce = demoUce(school, centre, "$centre/" + (1 + r.nextInt(250)).toString().padStart(3, '0'), c, agg, n),
                 aLevel = ALevelChoice(c.code, c.section, c.principals, c.subsidiary),
                 status = ApplicationStatus.Submitted,
                 late = late,
@@ -306,4 +306,18 @@ internal object DemoApplicants {
         }
         return out
     }
+}
+
+/** Sample new-UCE marks: every compulsory subject plus the optional subjects her combination needs, about as strong as the old aggregate [agg] (8 best) */
+internal fun demoUceMarks(c: School.Combination, agg: Int, salt: Int): Map<String, Int> {
+    val U = ug.bweranyangi.shared.model.Uce
+    val base = (93 - (agg - 8) * 1.3).toInt()
+    val optional = U.subjectsFor(c).filter { it in U.electives }.ifEmpty { listOf(U.electives[(salt % U.electives.size)]) }.take(U.MAX_ELECTIVES)
+    return (U.compulsory + optional).mapIndexed { i, s -> s to (base - ((i * 3 + salt) % 9)).coerceIn(20, 99) }.toMap()
+}
+
+internal fun demoUce(school: String, centre: String, index: String, c: School.Combination, agg: Int, salt: Int): UceResults {
+    // Grades as on a result slip: A 80+, B 70+, C 60+, D 50+, E below
+    val grades = demoUceMarks(c, agg, salt).mapValues { (_, m) -> when { m >= 80 -> "A"; m >= 70 -> "B"; m >= 60 -> "C"; m >= 50 -> "D"; else -> "E" } }
+    return UceResults(school, centre, index, 2025, grades = grades)
 }

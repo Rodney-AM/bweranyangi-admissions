@@ -26,6 +26,12 @@ fun Route.demoMessages() {
             ContentType.Application.Json,
         )
     }
+    // One demo email as the parent's mail app shows it: letterhead with the badge, tables, signature
+    get("/demo/messages/email/{seq}") {
+        val m = call.parameters["seq"]?.toLongOrNull()?.let(DemoOutbox::find)?.takeIf { it.channel == "email" }
+        if (m == null) call.respond(HttpStatusCode.NotFound)
+        else call.respondText(m.html ?: "<pre style=\"font-family:Arial;white-space:pre-wrap\">" + m.body.replace("&", "&amp;").replace("<", "&lt;") + "</pre>", ContentType.Text.Html.withParameter("charset", "utf-8"))
+    }
     post("/demo/messages/clear") {
         DemoOutbox.clear()
         call.respond(HttpStatusCode.NoContent)
@@ -34,7 +40,6 @@ fun Route.demoMessages() {
 
 /** School names with the apostrophe escaped for use inside JavaScript strings */
 private val JS_SHORT = School.SHORT_NAME.replace("'", "\\'")
-private val JS_NAME = School.NAME.uppercase().replace("'", "\\'")
 
 private val PAGE = """
 <!doctype html>
@@ -88,7 +93,8 @@ private val PAGE = """
   .item .from { font-size:12px; color:var(--muted); display:flex; justify-content:space-between; }
   .item .subj { font-size:13.5px; margin-top:3px; }
   .item .to { font-size:12px; color:var(--muted); margin-top:2px; }
-  .read { padding: 22px 26px; overflow-y:auto; }
+  .read { padding: 22px 26px; overflow-y:auto; display:flex; flex-direction:column; }
+  .read iframe { flex:1; width:100%; min-height: 640px; border: 1px solid #e3e6ef; border-radius: 10px; background:#F4F3F9; }
   .read h3 { margin: 0 0 6px; font-size: 18px; color: var(--navy); }
   .meta { font-size: 12.5px; color: var(--muted); margin-bottom: 16px; line-height:1.6; }
   .letter { border-top: 3px solid var(--navy); padding-top: 14px; }
@@ -187,7 +193,7 @@ private val PAGE = """
     document.getElementById('phoneNum').textContent = (mine[0] ? mine[0].toName + ' • ' : '') + number;
     box.innerHTML = mine.map(m => {
       const isNew = !seen.has('s' + m.seq); seen.add('s' + m.seq);
-      const pages = Math.ceil(m.body.length / 153);
+      const pages = m.body.length <= 160 ? 1 : Math.ceil(m.body.length / 153);
       return '<div class="when">' + day(m.at) + ', ' + time(m.at) + '</div>' +
         '<div class="bubble' + (isNew && !firstLoad ? ' new' : '') + '">' + esc(m.body) +
         '<div class="pages">' + m.body.length + ' characters • ' + pages + ' SMS page' + (pages === 1 ? '' : 's') + '</div></div>';
@@ -211,7 +217,7 @@ private val PAGE = """
       document.getElementById('read').innerHTML =
         '<h3>' + esc(m.subject) + '</h3>' +
         '<div class="meta">From: ${JS_SHORT} Admissions &lt;admissions@bweranyangigirls.sc.ug&gt;<br>To: ' + esc(m.toName) + ' &lt;' + esc(m.to) + '&gt;<br>' + day(m.at) + ', ' + time(m.at) + ' • Ref ' + esc(m.reference) + '</div>' +
-        '<div class="letter"><div class="lh"><img src="/static/brand/badge.png" alt=""><b>${JS_NAME}</b></div><div class="body">' + esc(m.body) + '</div></div>';
+        '<iframe title="Email" sandbox src="/demo/messages/email/' + m.seq + '"></iframe>';
     }
   }
 

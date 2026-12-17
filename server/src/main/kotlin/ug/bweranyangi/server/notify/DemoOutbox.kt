@@ -23,19 +23,23 @@ object DemoOutbox {
         /** "Application received" / "Admission and commitment fee" */
         val kind: String,
         val reference: String,
+        /** Emails: the laid-out email as the parent's mail app shows it (served at /demo/messages/email/{seq}) */
+        @kotlinx.serialization.Transient val html: String? = null,
     )
 
     private const val MAX = 500
     private val seq = AtomicLong(0)
     private val messages = CopyOnWriteArrayList<Message>()
 
-    fun add(channel: String, to: String, toName: String, subject: String?, body: String, at: String, kind: String, reference: String) {
-        messages += Message(seq.incrementAndGet(), channel, to, toName, subject, body, at, kind, reference)
+    fun add(channel: String, to: String, toName: String, subject: String?, body: String, at: String, kind: String, reference: String, html: String? = null) {
+        messages += Message(seq.incrementAndGet(), channel, to, toName, subject, body, at, kind, reference, html)
         while (messages.size > MAX) messages.removeAt(0)
     }
 
     /** Newest last; [after] returns only messages newer than that sequence number */
     fun list(after: Long = 0): List<Message> = messages.filter { it.seq > after }
+
+    fun find(seq: Long): Message? = messages.firstOrNull { it.seq == seq }
 
     fun clear() = messages.clear()
 }

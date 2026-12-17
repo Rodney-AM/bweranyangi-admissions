@@ -55,7 +55,11 @@ enum class Residence(val label: String) {
 }
 
 @Serializable
-enum class UaceSection { Sciences, Arts }
+enum class UaceSection(val label: String) {
+    Sciences("Sciences"),
+    /** Stored as "Arts"; shown as Humanities */
+    Arts("Humanities"),
+}
 
 @Serializable
 enum class Subsidiary(val label: String) {
@@ -118,8 +122,11 @@ data class UceResults(
     val centreNumber: String,
     val indexNumber: String,
     val examYear: Int,
-    val aggregate: Int,
-    val division: String,
+    /** Old UCE (before 2024): aggregate and division. Kept for applications made before the new results */
+    val aggregate: Int? = null,
+    val division: String? = null,
+    /** New UCE (competence-based): O' Level subject -> grade A-E as on her result slip (compulsory and optional subjects) */
+    val grades: Map<String, String> = emptyMap(),
 )
 
 /** S.5 subject combination */
@@ -173,17 +180,30 @@ data class Application(
     /** Submitted after the closing date for the class (S.1 / S.5 main intakes) */
     val late: Boolean = false,
     val walkIn: WalkInDetails? = null,
+    /** Interview or placement test (usually for transfers) */
+    val interview: Interview? = null,
+    /** Reporting day: when she arrived at school, and who ticked her in */
+    val reportedAt: String? = null,
+    val reportedBy: String? = null,
+    /** Set when an admitted learner's place was given up (fee not paid, parent withdrew) */
+    val released: ReleasedPlace? = null,
     val createdAt: String,
     val updatedAt: String,
 ) {
-    /** Merit score used for ranking: PLE or UCE aggregate (lower is better). */
-    val score: Int? get() = ple?.aggregate ?: uce?.aggregate ?: walkIn?.aggregate
+    /** Merit score used for ranking (lower is better): PLE aggregate, or for S.5 the UCE levels of her combination (3-15) */
+    val score: Int? get() = ple?.aggregate ?: uce?.let { Uce.score(aLevel?.combinationCode, it.grades) ?: it.aggregate } ?: walkIn?.aggregate
 
     /** Admitted and the commitment fee has been received */
     val placeConfirmed: Boolean get() = status == ApplicationStatus.Admitted && commitmentFee?.received == true
 
     /** "S.1 C" once a stream is set */
     val classAndStream: String get() = entryClass.label + (stream?.let { " $it" } ?: "")
+
+    /** Place confirmed and she has arrived at school */
+    val reported: Boolean get() = placeConfirmed && reportedAt != null
+
+    /** The exam index number she applied with (PLE, UCE or a walk-in's) */
+    val examIndex: String? get() = (ple?.indexNumber ?: uce?.indexNumber ?: walkIn?.indexNumber)?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
 
     /** The parent has been told about the admission (by SMS, email or the office) */
     val parentNotified: Boolean get() = notices.any { it.kind == NoticeKind.Admission && it.delivered }
@@ -216,6 +236,10 @@ data class ApplicationStats(
     val overdue: Int = 0,
     /** Admitted but the parent has not yet been told */
     val notNotified: Int = 0,
+    /** Place confirmed and arrived on reporting day */
+    val reported: Int = 0,
+    /** Interview or test set, no result yet */
+    val interviewsPending: Int = 0,
 )
 
 @Serializable

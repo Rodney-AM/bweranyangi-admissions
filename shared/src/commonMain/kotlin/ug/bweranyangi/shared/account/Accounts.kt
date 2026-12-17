@@ -88,7 +88,30 @@ data class LoginResponse(
     val user: UserProfile,
     /** Parents: their daughters' accounts */
     val children: List<UserProfile> = emptyList(),
+    /** The password was right but a code from the authenticator app is needed (Director of Studies); no token yet */
+    val twoStep: TwoStepChallenge? = null,
+    /** Shown once, when the authenticator is first set up: one-time codes for when the phone is lost */
+    val recoveryCodes: List<String> = emptyList(),
 )
+
+/**
+ * Second step of signing in, for the Director of Studies: a 6-digit code from an authenticator app
+ * (Google Authenticator, Microsoft Authenticator). [setup] = first time: scan [qr] (or type [secret]) into the app.
+ */
+@Serializable
+data class TwoStepChallenge(
+    val id: String,
+    val setup: Boolean,
+    /** Setup only: the key to type in by hand, in groups of four */
+    val secret: String? = null,
+    /** Setup only: the QR code, one string per row, '1' = dark square */
+    val qr: List<String> = emptyList(),
+    /** Minutes before the password must be typed again */
+    val minutes: Int = 5,
+)
+
+@Serializable
+data class TwoStepCodeRequest(val challenge: String, val code: String)
 
 /** One row of the sign-in log */
 @Serializable

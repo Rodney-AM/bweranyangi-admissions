@@ -65,6 +65,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -257,6 +260,9 @@ private fun LoginScreen(platform: PortalPlatform, compact: Boolean, notice: Stri
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     val runner = rememberRunner(null)
+    // Director of Studies: the second step (authenticator code), then, the first time, the recovery codes
+    var challenge by remember { mutableStateOf<ug.bweranyangi.shared.account.TwoStepChallenge?>(null) }
+    var finished by remember { mutableStateOf<Pair<StaffApi, LoginResponse>?>(null) }
 
     fun submit() {
         if (username.isBlank() || password.isBlank()) {
@@ -265,6 +271,11 @@ private fun LoginScreen(platform: PortalPlatform, compact: Boolean, notice: Stri
         }
         runner.run {
             val (api, response) = StaffApi.login(platform.apiBaseUrl, username.trim(), password)
+            if (response.twoStep != null) {
+                password = ""
+                challenge = response.twoStep
+                return@run
+            }
             if (!response.user.isStaff) {
                 runCatching { api.logout() }
                 error("This sign-in is for school staff only.")
@@ -273,8 +284,28 @@ private fun LoginScreen(platform: PortalPlatform, compact: Boolean, notice: Stri
         }
     }
 
+    fun submitCode(code: String) {
+        val c = challenge ?: return
+        runner.run {
+            try {
+                val (api, response) = StaffApi.loginCode(platform.apiBaseUrl, c.id, code)
+                if (response.recoveryCodes.isNotEmpty()) finished = api to response else onSignedIn(api, response)
+            } catch (e: Throwable) {
+                // Expired or too many tries: back to the password
+                if ((e.message ?: "").contains("password again")) challenge = null
+                throw e
+            }
+        }
+    }
+
     val form: @Composable () -> Unit = {
-        LoginForm(username, { username = it }, password, { password = it }, notice, runner) { submit() }
+        val done = finished
+        val step = challenge
+        when {
+            done != null -> RecoveryCodes(done.second.recoveryCodes) { onSignedIn(done.first, done.second) }
+            step != null -> TwoStepForm(step, runner, onBack = { challenge = null; runner.error = null }) { submitCode(it) }
+            else -> LoginForm(username, { username = it }, password, { password = it }, notice, runner) { submit() }
+        }
     }
     if (!compact) {
         // Wide screens: the school on the gradient, beside the form
@@ -655,5 +686,104 @@ private fun NewApplicationsWatch(platform: PortalPlatform, token: String, onAdmi
         if (onAdmissionsTab) platform.storageSet(Prefs.VIEWED_APPLICATIONS, now.toString())
         val viewed = platform.storageGet(Prefs.VIEWED_APPLICATIONS)?.toIntOrNull() ?: now
         AppSignals.newApplications = (now - viewed).coerceAtLeast(0)
+    }
+}
+
+// =====================================================================================
+// Two-step sign-in (Director of Studies)
+// =====================================================================================
+
+/** The 6-digit code from the authenticator app; the first time, the QR code to set the app up */
+@Composable
+private fun TwoStepForm(step: ug.bweranyangi.shared.account.TwoStepChallenge, runner: Runner, onBack: () -> Unit, submit: (String) -> Unit) {
+    var code by remember(step.id) { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (step.setup) {
+            Text("Set up two-step sign-in", color = Ws.Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(
+                "The Director of Studies account needs a code from your phone as well as the password. This is done once:",
+                color = Brand.Navy900, fontSize = 14.sp, lineHeight = 20.sp,
+            )
+            Text(
+                "1. Install Google Authenticator or Microsoft Authenticator on your phone (free).\n" +
+                    "2. In the app, tap + and scan this QR code.\n" +
+                    "3. Type the 6 digits the app shows.",
+                color = Brand.Navy900, fontSize = 14.sp, lineHeight = 21.sp,
+            )
+            if (step.qr.isNotEmpty()) QrCode(step.qr, 220)
+            step.secret?.let {
+                Text("Cannot scan? Choose \"Enter a setup key\" in the app and type:", color = Brand.Muted, fontSize = 12.sp)
+                Text(it, color = Ws.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            }
+        } else {
+            Text("Enter the code from your phone", color = Ws.Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(
+                "Open the authenticator app and type the 6 digits shown for Bweranyangi Admissions. Lost your phone? Type one of your recovery codes instead.",
+                color = Brand.Navy900, fontSize = 14.sp, lineHeight = 20.sp,
+            )
+        }
+        ErrorNotice(runner.error)
+        OutlinedTextField(
+            value = code,
+            onValueChange = { v -> code = v.filter { it.isLetterOrDigit() || it == '-' || it == ' ' }.take(12) },
+            label = { Text(if (step.setup) "6-digit code" else "Code") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(keyboardType = if (step.setup) KeyboardType.Number else KeyboardType.Text, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (code.isNotBlank()) submit(code) }),
+        )
+        Button(
+            onClick = { submit(code) }, enabled = !runner.busy && code.isNotBlank(), modifier = Modifier.fillMaxWidth().height(48.dp),
+            shape = Ws.Btn, colors = ButtonDefaults.buttonColors(containerColor = Brand.Fill, contentColor = Color.White),
+        ) { Text(if (runner.busy) "Checking…" else if (step.setup) "Finish setting up" else "Sign in") }
+        TextButton(onClick = onBack) { Text("Back to the password", color = Brand.Navy900) }
+        Text("For your safety this step expires after ${step.minutes} minutes.", color = Brand.Muted, fontSize = 12.sp)
+    }
+}
+
+/** Shown once after setting up: one-time codes for when the phone is lost */
+@Composable
+private fun RecoveryCodes(codes: List<String>, onContinue: () -> Unit) {
+    var saved by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Two-step sign-in is on", color = Brand.Ok, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text(
+            "Write these recovery codes down and keep them somewhere safe, away from the phone. If the phone is lost, each code signs you in once instead of the app's code. They are shown only now.",
+            color = Brand.Navy900, fontSize = 14.sp, lineHeight = 20.sp,
+        )
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Brand.Navy50).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            codes.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth()) {
+                    pair.forEach { c -> Text(c, Modifier.weight(1f), color = Ws.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace) }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(saved, { saved = it })
+            Text("I have written the codes down", color = Brand.Navy900, fontSize = 14.sp)
+        }
+        Button(
+            onClick = onContinue, enabled = saved, modifier = Modifier.fillMaxWidth().height(48.dp),
+            shape = Ws.Btn, colors = ButtonDefaults.buttonColors(containerColor = Brand.Fill, contentColor = Color.White),
+        ) { Text("Continue") }
+    }
+}
+
+/** Draws a QR code from rows of '1' (dark) and '0' */
+@Composable
+private fun QrCode(rows: List<String>, sizeDp: Int) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.size(sizeDp.dp).background(Color.White)) {
+            val n = rows.size
+            val cell = size.width / n
+            rows.forEachIndexed { y, row ->
+                row.forEachIndexed { x, c ->
+                    if (c == '1') drawRect(Color.Black, topLeft = androidx.compose.ui.geometry.Offset(x * cell, y * cell), size = androidx.compose.ui.geometry.Size(cell + 0.5f, cell + 0.5f))
+                }
+            }
+        }
     }
 }

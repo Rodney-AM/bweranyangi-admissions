@@ -1,5 +1,79 @@
 # Changelog - Website & Online Admissions edition
 
+## 2026-12-15 (4) - Admissions: alerts, two-step sign-in, change history
+- Alerts: the server checks itself every 10 minutes and sends an SMS and email when the database does not answer,
+  disk space is low (under 1 GB), there are many errors, or SMS to parents keep failing (by email). At most every
+  6 hours per problem, then "Back to normal". Contacts: BWERAS_ALERT_PHONES / BWERAS_ALERT_EMAILS, or the Director of
+  Studies' phone. /health now reports the database, disk and errors for an outside uptime monitor (docs/ALERTS.md).
+- Two-step sign-in for the Director of Studies on the live site: after the password, a 6-digit code from an
+  authenticator app (set up once from a QR code; 10 one-time recovery codes). Wrong codes count towards the
+  lock-out. BWERAS_RESET_TWO_STEP=<username> clears it if the phone and codes are lost. Not in demo mode.
+  New database columns (Flyway V15).
+- Change history: every saved change to an application (and to the admission settings) is recorded with who, when,
+  and each field before and after; shown on the record and in Fees & settings. New table (Flyway V14).
+
+## 2026-12-15 (3) - Admissions: safer on busy days
+- Admission numbers: decisions are made one at a time, so two staff admitting at the same moment never get the same
+  number (or the same last place or bed). The next number is one more than the highest given, so a released number
+  is never reused. New database rule (Flyway V13, written in code): two applications cannot share an admission
+  number. A database that already holds a repeated number still starts; the numbers are named in the log instead.
+- Commitment fee: a bank receipt number already recorded for another learner is refused (spaces, dashes and
+  capitals ignored), naming that learner, so one slip cannot confirm two places.
+- Messages: an SMS or email that fails for a reason that may pass (no connection, provider busy) is tried again
+  twice within seconds. An SMS still not delivered is sent again by itself once an hour, 8 am to 7 pm, at most three
+  times over two days. New "Message not delivered" filter and badge in the applicant list.
+- Application form: what the parent types is kept on their phone as they go (website form and basic form), so a
+  dropped connection or a closed page does not lose it. The document and the consent tick are not kept; the draft is
+  cleared when the application is received, after about a month, or with "Start again".
+- GitHub: every change now also runs the end-to-end check (tools/e2e/admissions_check.py, 94 checks) on a fresh demo
+  server, as a parent and the office would use the system.
+
+## 2026-12-15 (2) - Professional emails, and every SMS in one SMS
+- Emails to parents are laid out like a school letter: a bold line naming the matter, "Dear <parent>,", tidy
+  paragraphs, lined-up detail tables, lists with bullets (what to bring), then "Yours faithfully," and the Admissions
+  Office signature with the postal address, telephone and email. Dates are written in full (15 January 2027).
+  Subjects follow one pattern, for example "Offer of admission to S.1 - NAMUKASA Gloria".
+- Text typed by the office (group messages, notes, instructions) is tidied for email: one space between words, a
+  capital at the start, days and months with capitals, and a full stop at the end.
+- Every outgoing SMS fits in ONE SMS: at most 160 characters of the standard SMS alphabet (curly quotes and long
+  dashes, which would double the cost, are replaced). Each message has wordings from the fullest to the shortest;
+  a long name is shortened to the first two names before any detail is left out. A last check before sending cuts
+  anything still too long.
+- Group messages: the counter shows the length with a long name; a message too long for one SMS cannot be sent by
+  SMS (send it shorter, or by email only).
+
+## 2026-12-15 - After the decision: reminders, waiting list, reporting day, interviews, messages, report, sorting
+- Commitment fee reminders: parents who have not paid get an SMS a few days before the deadline (3 by default) and
+  on the day, between 8 am and 7 pm, at most one of each. "Send due reminders now" on the fee lists. Set in
+  Fees & settings.
+- Releasing places: an unpaid admitted learner's place can be released (fee not paid, parent withdrew, other). Her
+  stream and bed are freed; her admission number is never reused. The Director of Studies can release every overdue
+  place at once. The parent can be told by SMS and email.
+- Waiting list: shown in the order places are offered (on time first, then best results). "Offer the next place"
+  admits the next learner when a place is free; releasing a place can offer it at once, or automatically if set.
+- Possible duplicates: the same LIN, the same index number, the same name and date of birth, or the same parent
+  phone and date of birth in one intake are flagged in the list and on the record. A second application with an
+  index number already received is refused, unless it comes from the same parent (then the first is returned).
+- Reporting day: a new tab lists confirmed learners A-Z with an "Arrived" button, search, counts, and a printable
+  register (or only those not yet reported). When the fee is recorded the parent gets an SMS and email with the
+  reporting date, time and what to bring, also shown on "Track application".
+- Interviews and placement tests (mostly for transfers): set the date, time and place on the record, tell the
+  parent, then record the result. The parent sees it on "Track application".
+- Messages: one SMS (and email) to a group of parents, by class and group (fee not paid, confirmed, not reported,
+  waiting list...). "Check the group" shows how many parents and the SMS cost first; only the Director of Studies
+  can send. A log of what was sent.
+- Report: applications and places by class, results, districts and previous schools, with PDF and Excel.
+- Sorting: the applicant list sorts by best results, name A-Z, newest or oldest. Lists already sort A-Z; lists can
+  now also be limited to unpaid, overdue, reported or not yet reported learners, with a "Reported" column.
+- No database change: the new details are kept inside each application and in the settings.
+
+## 2026-12-14 - Security improvements
+- Sign-in keys: the database now keeps only a SHA-256 fingerprint of each key, so a copy of the database cannot be
+  used to sign in. Existing sessions keep working and are switched over the first time they are used.
+- Content-Security-Policy on every page: only the site's own scripts run. The S.1 aggregate and C4 check moved from
+  the page into /static/site.js, and the portal's start-up script into boot.js.
+- New docs/SECURITY.md; tests in SecurityTest.
+
 ## 2026-12-13 (5) - The parent's phone is no longer called a Mobile Money number
 - The application form (website, basic form and office app) now asks for the parent's "Phone number". The school is
   paid only into its Stanbic Bank and Jubilee SACCO accounts and has no mobile money numbers.
