@@ -34,7 +34,7 @@ class FollowUpTest {
     private val notifier = ParentNotifier(SmsService(config), EmailService(config), simulate = true)
     private val service = AdmissionsService(repo, config, db, notifier)
     private val today: LocalDate = LocalDate.now(FollowUpService.KAMPALA)
-    private val follow = FollowUpService(repo, service, notifier, db) { ZonedDateTime.now(FollowUpService.KAMPALA).withHour(10) }
+    private val follow = FollowUpService(repo, service, notifier, db, clock = { ZonedDateTime.now(FollowUpService.KAMPALA).withHour(10) })
     private val dos = UserProfile("u1", "dos", "Director of Studies", Role.Admin)
     private val officer = UserProfile("u2", "admissions", "Admissions Officer", Role.Admissions)
 

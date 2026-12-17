@@ -19,7 +19,9 @@ legacy/nextjs-web/.next/
 
 # Free trial run from a PC (try-online-from-this-pc.bat)
 data-trial/
-tools/
+tools/*
+# ...except the end-to-end check, which is part of the code
+!tools/e2e/
 TRIAL-ADDRESS.txt
 
 # Exports and copies made on this computer

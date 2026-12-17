@@ -63,6 +63,8 @@ class FollowUpService(
     private val db: Database,
     /** The time in Kampala (changeable in tests) */
     private val clock: () -> ZonedDateTime = { ZonedDateTime.now(KAMPALA) },
+    /** Sends one SMS again (tests replace it); the parent notifier when not given */
+    private val resendSms: (suspend (Application, NoticeKind, String, String) -> ug.bweranyangi.shared.model.ParentNotice?)? = null,
 ) {
     private val log = LoggerFactory.getLogger("AdmissionsFollowUp")
 
@@ -79,6 +81,31 @@ class FollowUpService(
      * Only between 8 am and 7 pm Kampala time, once per reminder per learner. Runs every hour and when staff open the
      * dashboard ([force] = false: at most every 30 minutes). Returns how many parents were reminded.
      */
+    /**
+     * SMS that were not delivered (no network, provider down) are sent again with the same text: once an hour,
+     * 8 am to 7 pm, at most 3 more times, for two days after the first failure. A later delivered SMS of the same
+     * kind (sent again by the office) stops the retries. Returns how many went through.
+     */
+    suspend fun retryFailedSms(): Int {
+        if (clock().hour !in 8..18) return 0
+        val cutoff = clock().minusHours(48).toInstant().toString()
+        var delivered = 0
+        for (app in all()) {
+            val sms = app.notices.filter { it.channel == ug.bweranyangi.shared.model.NoticeChannel.Sms && !it.simulated }
+            for ((kind, list) in sms.groupBy { it.kind }) {
+                val lastOk = list.filter { it.delivered }.maxOfOrNull { it.at } ?: ""
+                val failed = list.filter { !it.delivered && it.at > lastOk }
+                if (failed.isEmpty() || failed.minOf { it.at } < cutoff || failed.count { it.by == RETRY_BY } >= 3) continue
+                val last = failed.maxBy { it.at }
+                val n = (resendSms ?: notifier::smsAgain)(app, kind, last.message, RETRY_BY) ?: return delivered
+                service.addNotices(app.id, listOf(n))
+                if (n.delivered) delivered++
+            }
+        }
+        if (delivered > 0) log.info("{} SMS delivered on an automatic retry", delivered)
+        return delivered
+    }
+
     suspend fun sendFeeReminders(force: Boolean = false): Int {
         val nowMs = System.currentTimeMillis()
         if (!force && nowMs - lastReminderRun < 30 * 60_000L) return 0
@@ -436,3 +463,6 @@ class FollowUpService(
         const val LOG_KIND = "ADMISSIONS-MSG"
     }
 }
+
+/** Who sent an SMS that went out on an automatic retry */
+const val RETRY_BY = "Automatic retry"

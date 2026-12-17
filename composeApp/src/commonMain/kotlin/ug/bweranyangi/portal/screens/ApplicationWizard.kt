@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -79,7 +80,14 @@ fun ApplicationWizard(
     onSubmitted: (SubmitResponse) -> Unit,
 ) {
     val today = remember { platform.today() }
-    val values = remember(cls) { mutableStateMapOf<String, String>().apply { putAll(ApplicationForm.defaults(cls, today.year)) } }
+    // What the parent typed is kept on this phone as they go, so a dropped connection or a closed page does not
+    // lose it. The result slip and the consent tick are not kept; the draft goes once the application is sent.
+    val draftKey = "apply-draft-${cls.slug}"
+    val draft = remember(cls) { ApplyDraft.load(platform, draftKey, today) }
+    val values = remember(cls) {
+        mutableStateMapOf<String, String>().apply { putAll(ApplicationForm.defaults(cls, today.year)); draft?.let { putAll(it) } }
+    }
+    var restored by remember(cls) { mutableStateOf(draft != null) }
     val errors = remember(cls) { mutableStateMapOf<String, String>() }
     var step by remember(cls) { mutableIntStateOf(0) }
     var document by remember(cls) { mutableStateOf<PickedFile?>(null) }
@@ -103,6 +111,7 @@ fun ApplicationWizard(
     fun set(key: String, value: String) {
         values[key] = value
         errors.remove(key)
+        ApplyDraft.save(platform, draftKey, values, today)
     }
 
     /** Validates the current step with the shared Ugandan admission rules */
@@ -124,7 +133,9 @@ fun ApplicationWizard(
         banner = null
         scope.launch {
             try {
-                onSubmitted(api.submitApplication(ApplicationForm.build(cls, values), doc))
+                val response = api.submitApplication(ApplicationForm.build(cls, values), doc)
+                ApplyDraft.clear(platform, draftKey)
+                onSubmitted(response)
             } catch (e: ValidationException) {
                 errors.clear()
                 errors.putAll(e.errors)
@@ -180,6 +191,21 @@ fun ApplicationWizard(
 
     if (compact) Text("Step ${step + 1} of 4 - ${steps[step]}", color = Brand.Navy900, fontWeight = FontWeight.SemiBold)
     banner?.let { Notice(it, Brand.ErrBg, Brand.Err) }
+    if (restored) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) {
+                Notice("We kept what you typed earlier on this device. Check it, attach the document again, and continue.")
+            }
+            TextButton(onClick = {
+                ApplyDraft.clear(platform, draftKey)
+                values.clear()
+                values.putAll(ApplicationForm.defaults(cls, today.year))
+                errors.clear()
+                step = 0
+                restored = false
+            }) { Text("Start again", color = Brand.Err) }
+        }
+    }
 
     // ---------------- Steps ----------------
     Card {
@@ -410,5 +436,41 @@ private fun SummaryLine(label: String, value: String) {
     Row {
         Text("$label: ", color = Brand.Muted, fontSize = 14.sp)
         Text(value, color = Brand.Navy900, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** The unfinished application form kept on the parent's device (browser storage), for about a month at most */
+private object ApplyDraft {
+    private const val SAVED_ON = "_savedOn"
+    // Plain text, one field per line: key, a tab, the value (line breaks inside a value kept as \n)
+    private fun encode(map: Map<String, String>) = map.entries.joinToString("\n") { (k, v) ->
+        k + "\t" + v.replace("\\", "\\\\").replace("\n", "\\n").replace("\t", " ")
+    }
+
+    private fun decode(text: String): Map<String, String> = text.split("\n").mapNotNull { line ->
+        val tab = line.indexOf('\t').takeIf { it > 0 } ?: return@mapNotNull null
+        line.substring(0, tab) to line.substring(tab + 1).replace("\\n", "\n").replace("\\\\", "\\")
+    }.toMap()
+
+    private fun iso(d: ug.bweranyangi.shared.validation.SimpleDate) = ug.bweranyangi.portal.staff.isoDate(d.year, d.month, d.day)
+
+    fun load(platform: PortalPlatform, key: String, today: ug.bweranyangi.shared.validation.SimpleDate): Map<String, String>? = runCatching {
+        val map = decode(platform.storageGet(key) ?: return null)
+        // Older than about a month: start fresh
+        val saved = map[SAVED_ON].orEmpty().split('-').mapNotNull { it.toIntOrNull() }
+        fun days(y: Int, m: Int, d: Int) = y * 372 + m * 31 + d
+        if (saved.size != 3 || days(today.year, today.month, today.day) - days(saved[0], saved[1], saved[2]) > 31) {
+            platform.storageSet(key, null)
+            return null
+        }
+        map - SAVED_ON
+    }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    fun save(platform: PortalPlatform, key: String, values: Map<String, String>, today: ug.bweranyangi.shared.validation.SimpleDate) {
+        runCatching { platform.storageSet(key, encode(values + (SAVED_ON to iso(today)))) }
+    }
+
+    fun clear(platform: PortalPlatform, key: String) {
+        runCatching { platform.storageSet(key, null) }
     }
 }

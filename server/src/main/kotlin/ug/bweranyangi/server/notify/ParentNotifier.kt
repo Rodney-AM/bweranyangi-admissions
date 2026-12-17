@@ -70,6 +70,13 @@ class ParentNotifier(
         sms: Boolean = true, email: Boolean = true,
     ): List<ParentNotice> = send(app, kind, smsText, message, by, sms, email)
 
+    /** The same SMS again (an automatic retry of one that was not delivered); null when SMS is not set up */
+    suspend fun smsAgain(app: Application, kind: NoticeKind, text: String, by: String): ParentNotice? {
+        if (!sms.enabled) return null
+        val r = sms.send(app.guardian.phone, text)
+        return ParentNotice(NoticeChannel.Sms, kind, app.guardian.phone, text, Instant.now().toString(), by, r.sent, r.error)
+    }
+
     private suspend fun send(
         app: Application, kind: NoticeKind, smsText: String, message: ug.bweranyangi.shared.model.ParentEmail, by: String?,
         useSms: Boolean = true, useEmail: Boolean = true,
