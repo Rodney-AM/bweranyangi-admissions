@@ -17,6 +17,7 @@ import ug.bweranyangi.shared.account.UserProfile
 import ug.bweranyangi.shared.model.AdmissionSettings
 import ug.bweranyangi.shared.model.Application
 import ug.bweranyangi.shared.model.ListColumn
+import ug.bweranyangi.shared.model.ListOnly
 import ug.bweranyangi.shared.model.ListFormat
 import ug.bweranyangi.shared.model.ListGrouping
 import ug.bweranyangi.shared.model.DormHouse
@@ -94,7 +95,16 @@ object ListBuilder {
             .filter { o.classLabel == null || it.entryClass.label == o.classLabel }
             .filter { o.streams.isEmpty() || it.stream in o.streams }
             .filter { o.houses.isEmpty() || it.house in o.houses }
-            .filter { !o.confirmedOnly || it.placeConfirmed }
+            .filter { a ->
+                when (o.only) {
+                    ListOnly.All -> true
+                    ListOnly.Confirmed -> a.placeConfirmed
+                    ListOnly.Unpaid -> !a.placeConfirmed
+                    ListOnly.Overdue -> !a.placeConfirmed && (a.commitmentFee?.dueDate ?: "9999") < LocalDate.now().toString()
+                    ListOnly.NotReported -> a.placeConfirmed && a.reportedAt == null
+                    ListOnly.Reported -> a.reported
+                }
+            }
             .filter { !o.withoutBedOnly || bed(it) == null }
             .sortedWith(sorter(o.sort))
 
@@ -140,7 +150,7 @@ object ListBuilder {
             add(o.classLabel ?: "All classes")
             if (o.streams.isNotEmpty()) add("stream${if (o.streams.size > 1) "s" else ""} ${o.streams.joinToString(", ")}")
             if (o.houses.isNotEmpty()) add(o.houses.joinToString(", "))
-            if (o.confirmedOnly) add("places confirmed only")
+            if (o.only != ListOnly.All) add(o.only.label.replaceFirstChar { it.lowercase() })
             if (o.withoutBedOnly) add("without a bed")
             add("${Admissions.INTAKE_YEAR} intake")
         }.joinToString(" • ")
@@ -199,11 +209,24 @@ object ListBuilder {
         ListColumn.Fee -> if (a.placeConfirmed) "Paid" else "Awaiting"
         ListColumn.Receipt -> a.commitmentFee?.receiptNumber.orEmpty()
         ListColumn.Signature, ListColumn.Remarks -> ""
+        ListColumn.Reported -> a.reportedAt?.let { LocalDate.parse(it.take(10)).format(DateTimeFormatter.ofPattern("d MMM")) }.orEmpty()
     }
 }
 
 /** Admission lists: print page, PDF, Word and Excel - the dashboard's list builder opens these */
-fun Route.admissionLists(service: AdmissionsService) {
+fun Route.admissionLists(service: AdmissionsService, followUp: FollowUpService) {
+    /** The admissions report as PDF or Excel (?format=pdf|xlsx), opened with a short-lived link key */
+    get("/staff/admissions-report") {
+        val user = PrintTokens.user(call.request.queryParameters["t"])
+            ?: return@get call.respondText("This link has expired. Go back to the admissions dashboard and open the report again.", ContentType.Text.Plain, HttpStatusCode.Unauthorized)
+        val report = followUp.report()
+        val excel = call.request.queryParameters["format"] == "xlsx"
+        val name = "admissions-report-${report.intakeYear}-${LocalDate.now()}." + if (excel) "xlsx" else "pdf"
+        call.response.header(HttpHeaders.ContentDisposition, ContentDisposition.Attachment.withParameter(ContentDisposition.Parameters.FileName, name).toString())
+        if (excel) call.respondBytes(ReportExport.xlsx(report, user.fullName), ContentType("application", "vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+        else call.respondBytes(ReportExport.pdf(report, user.fullName), ContentType.Application.Pdf)
+    }
+
     get("/staff/lists") {
         val user = PrintTokens.user(call.request.queryParameters["t"])
             ?: return@get call.respondText(

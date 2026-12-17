@@ -31,4 +31,10 @@ data class TrackResponse(
     val submittedAt: String,
     /** Only once admitted: the commitment fee, deadline and where to pay */
     val fee: FeeNotice? = null,
+    /** Once admitted: reporting date, time and what to bring */
+    val reporting: ReportingInfo? = null,
+    /** An interview or placement test the school has set */
+    val interview: InterviewNotice? = null,
+    /** True when an admitted learner's place was later released */
+    val placeReleased: Boolean = false,
 )

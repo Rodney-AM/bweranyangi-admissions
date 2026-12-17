@@ -206,6 +206,59 @@ class BwerasApi(
     fun listUrl(link: PrintLink, options: ListOptions, format: ListFormat): String =
         baseUrl.trimEnd('/') + "/staff/lists?" + options.toQuery() + "&format=${format.key}&t=${link.token}"
 
+    // ------------------------------------------------------------------ after the decision
+
+    /** Applications that look like another one, by application id */
+    suspend fun duplicates(group: ApplicantGroup): Map<String, List<ug.bweranyangi.shared.model.DuplicateHint>> =
+        cached("duplicates/${group.query}") { client.get("$api/applications/duplicates") { parameter("group", group.query); auth() } }
+
+    suspend fun waitingList(group: ApplicantGroup): ug.bweranyangi.shared.model.WaitingListView =
+        client.get("$api/applications/waiting-list") { parameter("group", group.query); auth() }.orThrow().body()
+
+    suspend fun offerNext(group: ApplicantGroup, count: Int = 1): ug.bweranyangi.shared.model.ReleaseResult =
+        client.post("$api/applications/offer-next") {
+            parameter("group", group.query); auth(); contentType(ContentType.Application.Json)
+            setBody(ug.bweranyangi.shared.model.OfferNextRequest(count))
+        }.orThrow().body()
+
+    suspend fun release(id: String, request: ug.bweranyangi.shared.model.ReleaseRequest): ug.bweranyangi.shared.model.ReleaseResult =
+        client.post("$api/applications/$id/release") { auth(); contentType(ContentType.Application.Json); setBody(request) }.orThrow().body()
+
+    suspend fun releaseOverdue(group: ApplicantGroup, request: ug.bweranyangi.shared.model.ReleaseOverdueRequest): ug.bweranyangi.shared.model.ReleaseResult =
+        client.post("$api/applications/release-overdue") {
+            parameter("group", group.query); auth(); contentType(ContentType.Application.Json); setBody(request)
+        }.orThrow().body()
+
+    suspend fun markReported(id: String, reported: Boolean): Application =
+        client.post("$api/applications/$id/reported") {
+            auth(); contentType(ContentType.Application.Json); setBody(ug.bweranyangi.shared.model.ReportedRequest(reported))
+        }.orThrow().body()
+
+    suspend fun scheduleInterview(id: String, request: ug.bweranyangi.shared.model.InterviewRequest): Application =
+        client.post("$api/applications/$id/interview") { auth(); contentType(ContentType.Application.Json); setBody(request) }.orThrow().body()
+
+    suspend fun recordInterview(id: String, request: ug.bweranyangi.shared.model.InterviewResultRequest): Application =
+        client.post("$api/applications/$id/interview/result") { auth(); contentType(ContentType.Application.Json); setBody(request) }.orThrow().body()
+
+    suspend fun sendReminders(): ug.bweranyangi.shared.model.ReminderResult =
+        client.post("$api/admissions/reminders") { auth() }.orThrow().body()
+
+    suspend fun previewGroupMessage(request: ug.bweranyangi.shared.model.GroupMessageRequest): ug.bweranyangi.shared.model.GroupMessagePreview =
+        client.post("$api/admissions/messages/preview") { auth(); contentType(ContentType.Application.Json); setBody(request) }.orThrow().body()
+
+    suspend fun sendGroupMessage(request: ug.bweranyangi.shared.model.GroupMessageRequest): ug.bweranyangi.shared.model.GroupMessageLog =
+        client.post("$api/admissions/messages") { auth(); contentType(ContentType.Application.Json); setBody(request.copy(preview = false)) }.orThrow().body()
+
+    suspend fun groupMessages(): List<ug.bweranyangi.shared.model.GroupMessageLog> =
+        client.get("$api/admissions/messages") { auth() }.orThrow().body()
+
+    suspend fun admissionsReport(): ug.bweranyangi.shared.model.AdmissionsReport =
+        cached("admissions-report") { client.get("$api/admissions/report") { auth() } }
+
+    /** The admissions report as a PDF or Excel file (format "pdf" or "xlsx") */
+    fun reportUrl(link: PrintLink, format: String): String =
+        baseUrl.trimEnd('/') + "/staff/admissions-report?format=$format&t=${link.token}"
+
     suspend fun admissionSettings(): AdmissionSettingsView =
         cached("admission-settings") { client.get("$api/admission-settings") { auth() } }
 

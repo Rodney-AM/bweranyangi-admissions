@@ -36,6 +36,7 @@ import kotlinx.html.p
 import kotlinx.html.section
 import kotlinx.io.readByteArray
 import org.slf4j.LoggerFactory
+import kotlinx.coroutines.launch
 import ug.bweranyangi.server.admissions.AdmissionsService
 import ug.bweranyangi.server.admissions.ApplicationRepository
 import ug.bweranyangi.server.admissions.DemoApplicants
@@ -115,6 +116,7 @@ fun Application.bwerasModule(config: AppConfig) {
     val repo = ApplicationRepository(db)
     val notifier = ParentNotifier(SmsService(config), EmailService(config), simulate = config.isDemo)
     val admissions = AdmissionsService(repo, config, db, notifier)
+    val followUp = ug.bweranyangi.server.admissions.FollowUpService(repo, admissions, notifier, db)
     val auth = AuthService(db)
     PrintTokens.configure(config.signingKey, auth::byId)
     // Demo staff accounts (demo mode only - never on the live site)
@@ -166,6 +168,15 @@ fun Application.bwerasModule(config: AppConfig) {
     log.info("  Admissions dashboard: staff sign-in at /portal/#/admissions (Admin or Admissions officer accounts){}", if (config.staffToken.isNullOrBlank()) "" else " - legacy STAFF_TOKEN also accepted")
     if (config.isDemo) log.info("  Demo staff logins (password demo1234): dos, admissions")
     log.info("==============================================================")
+
+    // Commitment fee reminders: checked every hour (sent between 8 am and 7 pm Kampala time)
+    launch {
+        while (true) {
+            kotlinx.coroutines.delay(5 * 60_000L)
+            runCatching { followUp.sendFeeReminders() }.onFailure { log.warn("Fee reminders failed", it) }
+            kotlinx.coroutines.delay(55 * 60_000L)
+        }
+    }
 
     install(CallLogging)
     // Compress text, scripts, JSON and the portal's WebAssembly (images are already compressed)
@@ -406,8 +417,8 @@ fun Application.bwerasModule(config: AppConfig) {
             cacheControl { url -> listOf(io.ktor.http.CacheControl.MaxAge(if (url.path.endsWith(".wasm")) 30 * 24 * 3600 else 600)) }
         }
 
-        admissionsApi(admissions, config, auth, notifier)
-        admissionLists(admissions)
+        admissionsApi(admissions, followUp, config, auth, notifier)
+        admissionLists(admissions, followUp)
         if (config.isDemo) demoMessages()
         publicApi(admissions, config)
         accountApi(auth)

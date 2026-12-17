@@ -26,8 +26,10 @@ class SmsService(private val config: AppConfig) {
     /** Result of one send: [error] is null when the provider accepted the message */
     data class Result(val sent: Boolean, val error: String?)
 
-    suspend fun send(to: String, message: String): Result {
+    suspend fun send(to: String, text: String): Result {
         if (!enabled) return Result(false, "SMS is not set up on the server")
+        // One SMS each: at most 160 characters of the SMS alphabet (see Sms)
+        val message = ug.bweranyangi.shared.model.Sms.limit(text)
         val username = config.smsUsername!!
         val host = if (username == "sandbox") "api.sandbox.africastalking.com" else "api.africastalking.com"
         return try {

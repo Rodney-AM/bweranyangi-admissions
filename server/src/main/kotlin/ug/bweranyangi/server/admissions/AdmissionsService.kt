@@ -104,6 +104,18 @@ class AdmissionsService(
             )
         }
 
+        // The same exam index number (and year) twice for the same intake: the same rule as the LIN above
+        findSameIndex(app)?.let { existing ->
+            if (existing.guardian.phone == app.guardian.phone) return existing to ValidationResult(emptyMap())
+            val field = if (app.ple != null) "ple.indexNumber" else if (app.uce != null) "uce.indexNumber" else "learner.lin"
+            return null to ValidationResult(
+                mapOf(
+                    field to "An application with this index number has already been received for this intake. " +
+                        "Use the reference in the SMS to track it, or call the school.",
+                ),
+            )
+        }
+
         val storedPath = storeDocument(app.id, document!!)
         val saved = repo.save(app.copy(documentPath = storedPath, late = settings().isLate(app.entryClass, LocalDate.now().toString())))
         return saved to ValidationResult(emptyMap())
@@ -116,6 +128,17 @@ class AdmissionsService(
         val intake = app.id.substringBeforeLast('-')
         return repo.list(listOf(app.entryClass)).firstOrNull {
             it.id != app.id && it.id.substringBeforeLast('-') == intake && it.learner.lin.trim().uppercase() == lin
+        }
+    }
+
+    /** An earlier application in the same class and intake with the same exam index number and exam year */
+    private fun findSameIndex(app: Application): Application? {
+        val index = app.examIndex ?: return null
+        val year = app.ple?.examYear ?: app.uce?.examYear
+        val intake = app.id.substringBeforeLast('-')
+        return repo.list(listOf(app.entryClass)).firstOrNull {
+            it.id != app.id && it.id.substringBeforeLast('-') == intake && it.examIndex == index &&
+                (year == null || (it.ple?.examYear ?: it.uce?.examYear) == year)
         }
     }
 
@@ -138,7 +161,7 @@ class AdmissionsService(
     }
 
     @Synchronized
-    private fun addNotices(id: String, notices: List<ug.bweranyangi.shared.model.ParentNotice>): Application? {
+    fun addNotices(id: String, notices: List<ug.bweranyangi.shared.model.ParentNotice>): Application? {
         val app = repo.find(id) ?: return null
         return repo.save(app.copy(notices = app.notices + notices, updatedAt = now()))
     }
@@ -178,6 +201,9 @@ class AdmissionsService(
             notAdmitted = apps.count { it.status == ApplicationStatus.Rejected },
             late = apps.count { it.late },
             places = settings().placesFor(group.entryClass),
+            reported = admitted.count { it.reported },
+            interviewsPending = apps.count { it.interview != null && it.interview?.done != true &&
+                (it.status == ApplicationStatus.Submitted || it.status == ApplicationStatus.UnderReview) },
         )
     }
 
