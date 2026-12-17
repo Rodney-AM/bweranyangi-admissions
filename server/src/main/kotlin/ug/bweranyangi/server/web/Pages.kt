@@ -902,8 +902,10 @@ private fun FlowContent.headteacherMessage(settings: SiteSettings) {
         attributes["id"] = "headteacher"
         div("section container htm-grid") {
             div("htm-portrait") {
-                if (settings.headteacherPhoto.isNotBlank()) {
-                    img(src = settings.headteacherPhoto, alt = "$name, $title", classes = "htm-photo") { attributes["loading"] = "lazy" }
+                // The photo chosen in the website admin, else the portrait from the 2027 calendar (only while she is the head)
+                val photo = settings.headteacherPhoto.ifBlank { if (name == School.HEADTEACHER) School.HEADTEACHER_PHOTO else "" }
+                if (photo.isNotBlank()) {
+                    img(src = photo, alt = "$name, $title", classes = "htm-photo") { attributes["loading"] = "lazy" }
                 } else {
                     val initials = name.split(" ").filter { it.firstOrNull()?.isUpperCase() == true && !it.endsWith(".") }
                         .take(2).joinToString("") { it.take(1) }

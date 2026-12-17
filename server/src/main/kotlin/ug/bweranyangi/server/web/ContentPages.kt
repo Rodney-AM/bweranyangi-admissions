@@ -128,7 +128,28 @@ fun allPhotoChoices(uploaded: List<GalleryPhoto>): List<PhotoChoice> =
         BUILT_IN_GALLERY.map { PhotoChoice("/static/site/gallery/s-${it.file}.jpg", "/static/site/gallery/s-${it.file}-thumb.jpg", it.caption, it.album) }
 
 /** Photos from the school's old website gallery (s-*.jpg), grouped into albums */
-private val BUILT_IN_GALLERY: List<BuiltInPhoto> = listOf(
+/** Photos from the school's 2027 calendar, newest first in the gallery */
+private val CALENDAR_2027: List<BuiltInPhoto> = listOf(
+    BuiltInPhoto("c27-prefects", "Students' Prefectorial Body 2026-2027", "School life"),
+    BuiltInPhoto("c27-council", "Students' School Council 2026-2027", "School life"),
+    BuiltInPhoto("c27-choir", "The school choir that represented the school at national level", "Clubs"),
+    BuiltInPhoto("c27-pta", "The Headmistress and members of the PTA Executive Committee", "Events"),
+    BuiltInPhoto("c27-kasese-alevel", "A' Level Geography study trip to Kasese", "Academics"),
+    BuiltInPhoto("c27-kasese-olevel", "O' Level Geography study trip to Kasese", "Academics"),
+    BuiltInPhoto("c27-physics-project", "S.5 Physics students during Innovation Science Day", "Academics"),
+    BuiltInPhoto("c27-innovation", "S.3 students during Innovation Science Day", "Academics"),
+    BuiltInPhoto("c27-computer-alevel", "A' Level students in the computer lab", "Academics"),
+    BuiltInPhoto("c27-computer-olevel", "O' Level students in the computer lab", "Academics"),
+    BuiltInPhoto("c27-library-alevel", "A' Level students in the library", "Academics"),
+    BuiltInPhoto("c27-library-olevel", "O' Level students in the library", "Academics"),
+    BuiltInPhoto("c27-nutrition", "Nutrition and Food Technology students in their laboratory", "Academics"),
+    BuiltInPhoto("c27-s6-dedication", "S.6 candidates 2026 at their dedication service", "Chaplaincy"),
+    BuiltInPhoto("c27-s4-dedication", "S.4 candidates 2026 at their dedication service", "Chaplaincy"),
+    BuiltInPhoto("c27-dormitory", "The West Ankole Bishop visits the four-storey dormitory under construction", "Campus"),
+    BuiltInPhoto("c27-farm", "The school farm", "Campus"),
+)
+
+private val BUILT_IN_GALLERY: List<BuiltInPhoto> = CALENDAR_2027 + listOf(
     "55" to "Student in the library", "2" to "Class time", "3" to "Food & Nutrition", "4" to "Football team", "5" to "Dining hall",
     "6" to "Let's go play", "7" to "Lunch time", "8-1" to "Concentrating on books", "9" to "Hello to you", "10" to "ICT world",
     "11" to "Library time", "12" to "Teachers' chat", "13" to "Game time", "14" to "Laboratory", "15" to "The globe",

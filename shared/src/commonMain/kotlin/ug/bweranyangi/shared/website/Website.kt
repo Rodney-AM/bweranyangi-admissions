@@ -175,10 +175,14 @@ object WebsiteRules {
     /** Home page slideshow used until the school chooses its own photos */
     val defaultHomeSlides = listOf(
         "/static/site/campus/aerial.jpg",
+        "/static/site/gallery/s-c27-choir.jpg",
+        "/static/site/gallery/s-c27-prefects.jpg",
         "/static/site/life/celebration.jpg",
+        "/static/site/gallery/s-c27-council.jpg",
         "/static/site/academics/class.jpg",
+        "/static/site/gallery/s-c27-kasese-alevel.jpg",
         "/static/site/life/music-dance-drama.jpg",
-        "/static/site/life/prize-day.jpg",
+        "/static/site/gallery/s-c27-kasese-olevel.jpg",
         "/static/site/academics/lab.jpg",
     )
     const val MAX_DOWNLOAD_MB = 20

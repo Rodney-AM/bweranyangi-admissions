@@ -18,6 +18,8 @@ object School {
     const val FOUNDATION_BODY = "Church of Uganda - Diocese of West Ankole"
     const val HEADTEACHER = "Ms. Molly Buhwairoha"
     const val HEADTEACHER_SINCE = 2024
+    /** Cropped from the 2027 school calendar (Headmistress and members of the PTA Executive Committee) */
+    const val HEADTEACHER_PHOTO = "/static/site/headteachers/buhwairoha.jpg"
 
     const val CAMPUS = "Bweranyangi Hill"
     const val TOWN = "Bushenyi"
@@ -49,8 +51,8 @@ object School {
     )
 
     /**
-     * [photo]: portrait under /static/site/headteachers/ - only photos that the old school website
-     * itself labelled with the person's name. [groupPhoto]: a labelled photo that shows several people.
+     * [photo]: portrait under /static/site/headteachers/ - only photos labelled with the person's name
+     * (the old school website, or the school's 2027 calendar). [groupPhoto]: a labelled photo that shows several people.
      * TODO: add the missing portraits once the school supplies them.
      */
     data class Headteacher(
@@ -67,7 +69,7 @@ object School {
     }
 
     val headteachers = listOf(
-        Headteacher("Ms. Molly Buhwairoha", 2024, null),
+        Headteacher("Ms. Molly Buhwairoha", 2024, null, HEADTEACHER_PHOTO),
         Headteacher("Mrs. Juliet Atuhaire Muzoora", 2017, 2024),
         // spelt "Jennifer" on her portrait and "Jenipher" in the school's list - TODO confirm
         Headteacher("Mrs. Jennifer Mwesigwa", 2010, 2016, "/static/site/headteachers/mwesigwa.jpg"),
