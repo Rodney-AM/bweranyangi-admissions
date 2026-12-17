@@ -253,7 +253,7 @@ internal object DemoApplicants {
                 learner = Learner(name, LocalDate.of(2008, 9, 1).plusDays(r.nextInt(600).toLong()).toString(), "Ugandan", "LIN2022S5G" + n.toString().padStart(4, '0'), null, r.religion()),
                 guardian = r.guardian(surname, district, person),
                 residence = Residence.Boarding.also { r.nextDouble() }, // full boarding; the draw keeps the same sample learners as before
-                uce = UceResults(school, centre, "$centre/" + (1 + r.nextInt(250)).toString().padStart(3, '0'), 2025, grades = demoUceGrades(c, agg, n)),
+                uce = demoUce(school, centre, "$centre/" + (1 + r.nextInt(250)).toString().padStart(3, '0'), c, agg, n),
                 aLevel = ALevelChoice(c.code, c.section, c.principals, c.subsidiary),
                 status = ApplicationStatus.Submitted,
                 late = late,
@@ -308,10 +308,15 @@ internal object DemoApplicants {
     }
 }
 
-/** Sample new-UCE levels for a combination's subjects, about as strong as the old aggregate [agg] (8 best) */
-internal fun demoUceGrades(c: School.Combination, agg: Int, salt: Int): Map<String, String> {
-    val base = ((agg - 8) / 9).coerceIn(0, 4)
-    return ug.bweranyangi.shared.model.Uce.subjectsFor(c).mapIndexed { i, s ->
-        s to ug.bweranyangi.shared.model.Uce.levels[(base + (i + salt) % 2).coerceIn(0, 4)]
-    }.toMap()
+/** Sample new-UCE marks: every compulsory subject plus the optional subjects her combination needs, about as strong as the old aggregate [agg] (8 best) */
+internal fun demoUceMarks(c: School.Combination, agg: Int, salt: Int): Map<String, Int> {
+    val U = ug.bweranyangi.shared.model.Uce
+    val base = (93 - (agg - 8) * 1.3).toInt()
+    val optional = U.subjectsFor(c).filter { it in U.electives }.ifEmpty { listOf(U.electives[(salt % U.electives.size)]) }.take(U.MAX_ELECTIVES)
+    return (U.compulsory + optional).mapIndexed { i, s -> s to (base - ((i * 3 + salt) % 9)).coerceIn(20, 99) }.toMap()
+}
+
+internal fun demoUce(school: String, centre: String, index: String, c: School.Combination, agg: Int, salt: Int): UceResults {
+    val marks = demoUceMarks(c, agg, salt)
+    return UceResults(school, centre, index, 2025, grades = ug.bweranyangi.shared.model.Uce.gradesFrom(marks), marks = marks)
 }

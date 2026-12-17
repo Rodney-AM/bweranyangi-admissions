@@ -50,9 +50,12 @@ object ApplicationForm {
         const val UCE_CENTRE = "uce.centreNumber"
         const val UCE_INDEX = "uce.indexNumber"
         const val UCE_YEAR = "uce.examYear"
-        /** Level (A-E, blank = not taken) in [Uce.subjects] number i */
-        fun uceGrade(i: Int) = "uce.grade.$i"
-        const val UCE_GRADES = "uce.grades"
+        /** Mark (0-100) in compulsory subject number i of [Uce.compulsory] */
+        fun uceMark(i: Int) = "uce.mark.$i"
+        /** Optional subject number j (0 or 1): which subject, and her mark */
+        fun uceOptSubject(j: Int) = "uce.opt.$j.subject"
+        fun uceOptMark(j: Int) = "uce.opt.$j.mark"
+        const val UCE_MARKS = "uce.marks"
         const val COMBINATION = "aLevel.combinationCode"
 
         const val T_SCHOOL = "transfer.currentSchool"
@@ -89,6 +92,16 @@ object ApplicationForm {
         key.startsWith("guardian.") -> 1
         key.startsWith("ple") || key.startsWith("uce") || key.startsWith("aLevel") || key.startsWith("transfer") -> 2
         else -> 3
+    }
+
+    /** Her UCE marks from the form: compulsory subjects, then the optional ones she chose (blank or bad marks left out) */
+    fun uceMarks(f: Map<String, String>): Map<String, Int> = buildMap {
+        fun mark(key: String) = f[key]?.trim()?.toIntOrNull()?.takeIf { it in 0..100 }
+        Uce.compulsory.forEachIndexed { i, subject -> mark(Keys.uceMark(i))?.let { put(subject, it) } }
+        repeat(Uce.MAX_ELECTIVES) { j ->
+            val subject = f[Keys.uceOptSubject(j)]?.trim().orEmpty()
+            if (subject in Uce.electives) mark(Keys.uceOptMark(j))?.let { put(subject, it) }
+        }
     }
 
     fun build(
@@ -137,9 +150,8 @@ object ApplicationForm {
                 centreNumber = s(Keys.UCE_CENTRE).uppercase(),
                 indexNumber = s(Keys.UCE_INDEX).uppercase(),
                 examYear = s(Keys.UCE_YEAR).toIntOrNull() ?: 0,
-                grades = Uce.subjects.mapIndexedNotNull { i, subject ->
-                    s(Keys.uceGrade(i)).uppercase().takeIf { it in Uce.levels }?.let { subject to it }
-                }.toMap(),
+                marks = uceMarks(f),
+                grades = Uce.gradesFrom(uceMarks(f)),
             ) else null,
             aLevel = if (cls == EntryClass.S5 && combo != null) {
                 ALevelChoice(combo.code, combo.section, combo.principals, combo.subsidiary)

@@ -204,17 +204,29 @@ def office():
 safe("Office", "Office workflow", office)
 
 
-# ---------------------------------------------------------------- S.5: combinations, UCE levels, streams
+# ---------------------------------------------------------------- S.5: marks, grades, eligible combinations, streams
+COMPULSORY = ["English Language", "Mathematics", "Physics", "Chemistry", "Biology", "Geography", "History and Political Education"]
+
+
+def marks(base=75, **changes):
+    m = {s: base for s in COMPULSORY}
+    for k, v in changes.items():
+        m[k.replace("_", " ")] = v
+    return m
+
+
 def s5():
     t5 = get_app("demo-s5-1")
 
-    def app5(name, index, phone, combo, grades, year=2026):
+    def app5(name, index, phone, combo, mk, year=2026):
         a = copy.deepcopy(t5)
         a["learner"]["fullName"] = name
         a["learner"]["dateOfBirth"] = "2010-03-14"
         a["learner"]["lin"] = ("E2E5" + index.replace("/", ""))[:14].ljust(14, "0")
         a["guardian"]["phone"] = phone
-        a["uce"] = {"previousSchool": "Bushenyi High School", "centreNumber": "U0555", "indexNumber": index, "examYear": year, "grades": grades}
+        # Levels sent by the app are ignored: the server works them out from the marks
+        a["uce"] = {"previousSchool": "Bushenyi High School", "centreNumber": "U0555", "indexNumber": index, "examYear": year,
+                    "marks": mk, "grades": {s: "A" for s in mk}}
         a["aLevel"] = {"combinationCode": combo, "section": "Sciences", "principals": [], "subsidiary": "SubICT"}
         for k in ["status", "notices", "admissionNumber", "commitmentFee", "stream", "house", "room", "walkIn", "source"]:
             a.pop(k, None)
@@ -225,26 +237,29 @@ def s5():
     page = requests.get(B + "/basic/apply/S5").text
     check("S.5", "S.5 form lists the school's 22 combinations, sciences and humanities",
           all(c in page for c in ["PEntM/ICT", "BCFN/SM", "HDM/ICT", "GEntA/ICT"]) and "Humanities" in page and "BCA/SM" not in page)
-    check("S.5", "S.5 form asks for UCE levels A-E, not an aggregate", "uce.grade.0" in page and "uce.aggregate" not in page)
-    good = {"Physics": "B", "Chemistry": "A", "Mathematics": "B"}
-    r = submit(app5("KYOMUHENDO Joan", "U0555/001", "+256772900961", "PCM/ICT", good))
-    check("S.5", "Science combination with B or better in each subject is accepted", r.status_code == 200, r.text[:200])
+    check("S.5", "S.5 form asks for marks in the compulsory and optional subjects", "uce.mark.0" in page and "uce.opt.0.subject" in page and "uce.aggregate" not in page)
+    r = submit(app5("KYOMUHENDO Joan", "U0555/001", "+256772900961", "PCM/ICT", marks(75, ICT=70)))
+    check("S.5", "Marks of 70 and above (B) in Physics, Chemistry and Mathematics: PCM/ICT accepted", r.status_code == 200, r.text[:200])
     state["s5"] = r.json().get("id") if r.status_code == 200 else None
-    r = submit(app5("TEST Physics C", "U0555/002", "+256772900962", "PCM/ICT", dict(good, Physics="C")))
-    check("S.5", "Science combination with a C in one of its subjects is refused", r.status_code == 422 and "B or better" in r.text, r.text[:200])
+    if state.get("s5"):
+        g = get_app(state["s5"])["uce"]["grades"]
+        check("S.5", "Grades are worked out from the marks (75 -> B, 70 -> B)", g.get("Physics") == "B" and g.get("ICT") == "B", g)
+    r = submit(app5("TEST Physics C", "U0555/002", "+256772900962", "PCM/ICT", marks(75, Physics=65, ICT=70)))
+    check("S.5", "Physics 65 (C) for a science combination is refused, and the combinations she can take are listed",
+          r.status_code == 422 and "B or better" in r.text and "she can choose" in r.text, r.text[:250])
     r = submit(app5("TEST Humanities C", "U0555/003", "+256772900963", "HLD/ICT",
-                    {"History and Political Education": "C", "Literature in English": "B", "Christian Religious Education": "C"}))
-    check("S.5", "Humanities combination with C in each subject is accepted", r.status_code == 200, r.text[:200])
+                    marks(62, Literature_in_English=60, Christian_Religious_Education=61)))
+    check("S.5", "Humanities combination with C (60+) in each subject is accepted", r.status_code == 200, r.text[:200])
     r = submit(app5("TEST Humanities D", "U0555/004", "+256772900964", "HLD/ICT",
-                    {"History and Political Education": "D", "Literature in English": "B", "Christian Religious Education": "C"}))
-    check("S.5", "Humanities combination with a D is refused", r.status_code == 422 and "C or better" in r.text, r.text[:200])
-    r = submit(app5("TEST Econ Maths", "U0555/005", "+256772900965", "HEG/SM",
-                    {"History and Political Education": "B", "Geography": "B", "Mathematics": "D"}))
+                    marks(62, History_and_Political_Education=55, Literature_in_English=60, Christian_Religious_Education=61)))
+    check("S.5", "Humanities combination with a D (50-59) is refused", r.status_code == 422 and "C or better" in r.text, r.text[:200])
+    r = submit(app5("TEST Econ Maths", "U0555/005", "+256772900965", "HEG/SM", marks(65, Mathematics=55, Entrepreneurship=70)))
     check("S.5", "Economics without C or better in Mathematics is refused", r.status_code == 422 and "Economics needs" in r.text, r.text[:200])
-    r = submit(app5("TEST No Music", "U0555/006", "+256772900966", "HDM/ICT",
-                    {"History and Political Education": "B", "Christian Religious Education": "B"}))
+    r = submit(app5("TEST No Music", "U0555/006", "+256772900966", "HDM/ICT", marks(80, Christian_Religious_Education=80)))
     check("S.5", "A subject she did not take at O' Level is refused", r.status_code == 422 and "did not take" in r.text, r.text[:200])
-    r = submit(app5("TEST Old UCE", "U0555/007", "+256772900967", "PCM/ICT", good, year=2022))
+    r = submit(app5("TEST Missing Mark", "U0555/008", "+256772900968", "PCM/ICT", {k: v for k, v in marks(75, ICT=70).items() if k != "Biology"}))
+    check("S.5", "A missing compulsory mark is refused", r.status_code == 422 and "Biology" in r.text, r.text[:200])
+    r = submit(app5("TEST Old UCE", "U0555/007", "+256772900967", "PCM/ICT", marks(75, ICT=70), year=2022))
     check("S.5", "Old UCE results (before 2024) are sent to the Admissions Office", r.status_code == 422 and "2024" in r.text, r.text[:200])
     if state.get("s5"):
         u = requests.post(f"{API}/{state['s5']}/decision", headers=off, json={"status": "Admitted"}).json()

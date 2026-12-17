@@ -247,25 +247,73 @@ private fun FlowContent.uceSection(state: FormState) {
         }
     }
     fieldSet {
+        legend { +"UCE marks" }
+        div("grades-box ${if (state.e("uce.marks") != null) "has-error" else ""}") {
+            p("strong-text") { +"Her mark (0 to 100) in each subject" }
+            p("muted small") {
+                +"The grade is worked out from the mark: "
+                +Uce.levelFrom.joinToString(", ") { (l, m) -> if (m == 0) "$l below ${Uce.levelFrom[Uce.levelFrom.size - 2].second}" else "$l $m and above" }
+                +"."
+            }
+            p("label mt-sm") { +"Compulsory subjects" }
+            div("grades") {
+                Uce.compulsory.forEachIndexed { i, subject ->
+                    div("field") {
+                        label("field-label") { htmlFor = "uce-mark-$i"; +subject }
+                        input(InputType.number, classes = "input mono") {
+                            id = "uce-mark-$i"; name = "uce.mark.$i"; min = "0"; max = "100"
+                            value = state.v("uce.mark.$i")
+                            attributes["data-uce-mark"] = subject
+                        }
+                        span("muted small uce-level") { id = "uce-level-$i" }
+                    }
+                }
+            }
+            p("label mt-sm") { +"Optional subjects she took (one or two)" }
+            div("grades") {
+                repeat(Uce.MAX_ELECTIVES) { j ->
+                    div("field") {
+                        label("field-label") { htmlFor = "uce-opt-$j"; +"Optional subject ${j + 1}" }
+                        select("input") {
+                            id = "uce-opt-$j"; name = "uce.opt.$j.subject"
+                            attributes["data-uce-opt"] = j.toString()
+                            option { value = ""; selected = state.v("uce.opt.$j.subject").isEmpty(); +(if (j == 0) "Choose…" else "None") }
+                            Uce.electives.forEach { el -> option { value = el; selected = state.v("uce.opt.$j.subject") == el; +el } }
+                        }
+                    }
+                    div("field") {
+                        label("field-label") { htmlFor = "uce-opt-mark-$j"; +"Mark" }
+                        input(InputType.number, classes = "input mono") {
+                            id = "uce-opt-mark-$j"; name = "uce.opt.$j.mark"; min = "0"; max = "100"
+                            value = state.v("uce.opt.$j.mark")
+                            attributes["data-uce-opt-mark"] = j.toString()
+                        }
+                        span("muted small uce-level") { id = "uce-opt-level-$j" }
+                    }
+                }
+            }
+            state.e("uce.marks")?.let { p("error") { +it } }
+        }
+    }
+    fieldSet {
         legend { +"Choose a subject combination" }
         p("muted small") {
-            +"Sciences: B or better at UCE in each subject of the combination. Humanities: C or better. "
+            +"Sciences: B or better in each subject of the combination. Humanities: C or better. "
             +"She can only take subjects she took at O' Level, except Economics, which needs C or better in Mathematics. "
             +"Every student also takes General Paper."
         }
+        // site.js lists only the combinations her marks qualify her for
+        p("notice small") { id = "uce-eligible"; attributes["hidden"] = "hidden" }
         UaceSection.entries.forEach { section ->
-            p("label mt-sm") { +section.label }
+            p("label mt-sm") { attributes["data-uce-section"] = section.name; +section.label }
             div("combo-options") {
+                attributes["data-uce-section"] = section.name
                 School.combinations.filter { it.section == section }.forEach { c ->
                     label("combo-option") {
                         input(type = InputType.radio, name = "aLevel.combinationCode") {
                             value = c.code
                             checked = state.v("aLevel.combinationCode") == c.code
-                            // site.js shows only the UCE subjects this combination needs, and checks the levels
-                            attributes["data-uce"] = Uce.subjectsFor(c).joinToString(",") { Uce.subjects.indexOf(it).toString() }
-                            attributes["data-min"] = Uce.minLevel(c.section)
-                            // Mathematics asked only because of Economics: C or better is enough
-                            if ("Economics" in c.principals && "Mathematics" !in c.principals) attributes["data-econ-maths"] = Uce.subjects.indexOf("Mathematics").toString()
+                            attributes["data-req"] = Uce.requirements(c).entries.joinToString("|") { "${it.key}:${it.value}" }
                         }
                         span("mono strong-text") { +c.code }
                         span("muted small") { +c.subjectsText }
@@ -274,29 +322,6 @@ private fun FlowContent.uceSection(state: FormState) {
             }
         }
         state.e("aLevel.combinationCode")?.let { p("error") { +it } }
-    }
-    fieldSet {
-        legend { +"UCE levels" }
-        div("grades-box ${if (state.e("uce.grades") != null) "has-error" else ""}") {
-            p("strong-text") { +"Her level (A to E) in the subjects of the combination" }
-            p("muted small") { id = "uce-hint"; +"Choose \"Not taken\" for a subject she did not sit." }
-            div("grades") {
-                Uce.subjects.forEachIndexed { i, subject ->
-                    div("field") {
-                        id = "uce-row-$i"
-                        label("field-label") { htmlFor = "uce-grade-$i"; +subject }
-                        select("input mono") {
-                            id = "uce-grade-$i"
-                            name = "uce.grade.$i"
-                            attributes["data-uce-grade"] = subject
-                            option { value = ""; selected = state.v("uce.grade.$i").isEmpty(); +"Not taken" }
-                            Uce.levels.forEach { g -> option { value = g; selected = state.v("uce.grade.$i") == g; +g } }
-                        }
-                    }
-                }
-            }
-            p("error") { id = "uce-limit"; attributes["role"] = "alert"; if (state.e("uce.grades") == null) attributes["hidden"] = "hidden"; +(state.e("uce.grades") ?: "") }
-        }
     }
 }
 

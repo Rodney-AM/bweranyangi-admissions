@@ -82,7 +82,7 @@ object ApplicationValidator {
                 app.ple?.let { validatePle(it, today, e) } ?: e.put("ple", "PLE results are required for S.1")
             app.entryClass == EntryClass.S5 -> {
                 app.uce?.let { validateUce(it, app.aLevel?.combinationCode, today, e) } ?: e.put("uce", "UCE results are required for S.5")
-                app.aLevel?.let { validateALevel(it, e) } ?: e.put("aLevel.combinationCode", "Choose a subject combination")
+                app.aLevel?.let { validateALevel(it, e) } ?: run { if ("aLevel.combinationCode" !in e) e["aLevel.combinationCode"] = "Choose a subject combination" }
             }
             else -> app.transfer?.let { validateTransfer(it, app.entryClass, e) }
                 ?: e.put("transfer", "Transfer details are required")
@@ -141,10 +141,20 @@ object ApplicationValidator {
                 "Online applications take the new UCE results (${Uce.FIRST_NEW_YEAR} or later). For older results please contact the school's Admissions Office"
             } else "UCE year must be between ${Uce.FIRST_NEW_YEAR} and ${today.year}"
         }
-        val needed = Uce.subjectsFor(combination)
-        if (needed.isNotEmpty()) {
-            if (needed.none { it in u.grades }) e["uce.grades"] = "Enter her UCE levels in " + needed.joinToString(", ")
-            else Uce.limitMessage(combination, u.grades)?.let { e["uce.grades"] = it }
+        val missing = Uce.compulsory.filter { it !in u.marks }
+        val optional = u.marks.keys.filter { it in Uce.electives }
+        when {
+            missing.isNotEmpty() -> e["uce.marks"] = "Enter her mark (0 to 100) in " + missing.joinToString(", ")
+            optional.size < Uce.MIN_ELECTIVES -> e["uce.marks"] = "Choose the optional subject she took at UCE and enter her mark"
+            u.marks.values.any { it !in 0..100 } -> e["uce.marks"] = "Marks are from 0 to 100"
+        }
+        if ("uce.marks" !in e) {
+            val grades = Uce.gradesFrom(u.marks)
+            when {
+                Uce.eligible(grades).isEmpty() -> e["aLevel.combinationCode"] = Uce.NONE_ELIGIBLE
+                combination == null -> e["aLevel.combinationCode"] = "Choose a combination. She qualifies for: " + Uce.eligible(grades).joinToString(", ") { it.code }
+                else -> Uce.limitMessage(combination, grades)?.let { e["aLevel.combinationCode"] = it }
+            }
         }
     }
 

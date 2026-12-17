@@ -630,3 +630,7 @@ figcaption { font-size: .8rem; color: var(--muted); margin-top: 8px; }
 /* Application form: note shown when a saved draft was put back */
 .draft-note { background: #FDF1D2; color: #1F1B3A; border-radius: 10px; padding: 12px 14px; margin: 0 0 16px 0; font-size: 15px; line-height: 1.5; }
 .draft-note .btn-link { font: inherit; font-weight: 700; background: none; border: 0; padding: 0; color: #9D203C; text-decoration: underline; cursor: pointer; }
+
+/* Anything the scripts hide stays hidden, whatever its display rule */
+[hidden] { display: none !important; }
+.uce-level { display: inline-block; min-height: 1.2em; margin-top: 2px; }

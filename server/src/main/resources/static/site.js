@@ -67,30 +67,38 @@
   s.forEach(function(x){x.addEventListener('change',u)});u();
 })();
 
-// S.5 application: show only the UCE subjects the chosen combination needs, and check the levels already chosen
-// (sciences B or better, humanities C or better, Economics needs C or better in Mathematics). The server checks again.
+// S.5 application: works out the level of each subject from her mark, and lists only the combinations she
+// qualifies for (sciences B or better, humanities C or better, Economics needs C or better in Mathematics).
+// The form works without it (all combinations shown); the server checks again.
 (function(){
-  var radios=[].slice.call(document.querySelectorAll('input[data-uce]'));var box=document.getElementById('uce-limit');
-  if(!radios.length||!box)return;
+  var radios=[].slice.call(document.querySelectorAll('input[data-req]'));var note=document.getElementById('uce-eligible');
+  if(!radios.length||!note)return;
   var L='ABCDE';
+  function lvl(v){if(v===''||v==null)return '';var m=parseInt(v,10);if(isNaN(m)||m<0||m>100)return '';return m>=80?'A':m>=70?'B':m>=60?'C':m>=50?'D':'E';}
   function u(){
-    var r=radios.filter(function(x){return x.checked})[0];
-    var need=r?r.getAttribute('data-uce').split(',').filter(String):[];
-    for(var i=0;document.getElementById('uce-row-'+i);i++){document.getElementById('uce-row-'+i).hidden=r?need.indexOf(String(i))<0:false;}
-    var p=[];
-    if(r){
-      var min=r.getAttribute('data-min'),econMaths=r.getAttribute('data-econ-maths');
-      need.forEach(function(i){var s=document.getElementById('uce-grade-'+i);if(!s||!s.value)return;
-        var name=s.getAttribute('data-uce-grade'),g=s.value,m=(i===econMaths)?'C':min;
-        if(L.indexOf(g)>L.indexOf(m))p.push(i===econMaths?'Economics needs C or better in Mathematics (she has '+g+')':name+' is '+g+' ('+m+' or better needed)');});
-    }
-    var f=radios[0].form;
-    if(p.length){box.textContent='She cannot apply online for '+r.value+': '+p.join('; ')+'. Please choose another combination, or contact the school\'s Admissions Office.';box.hidden=false;}
-    else box.hidden=true;
-    if(f){[].slice.call(f.querySelectorAll('button[type=submit]')).forEach(function(b){b.disabled=p.length>0;});}
+    var g={},done=true;
+    [].slice.call(document.querySelectorAll('input[data-uce-mark]')).forEach(function(x){var l=lvl(x.value);
+      var o=document.getElementById(x.id.replace('mark','level'));if(o)o.textContent=l?'Grade '+l:'';
+      if(l)g[x.getAttribute('data-uce-mark')]=l;else done=false;});
+    var opts=0;
+    [].slice.call(document.querySelectorAll('select[data-uce-opt]')).forEach(function(s){var j=s.getAttribute('data-uce-opt');
+      var mk=document.getElementById('uce-opt-mark-'+j),l=lvl(mk?mk.value:''),o=document.getElementById('uce-opt-level-'+j);
+      if(o)o.textContent=(s.value&&l)?'Grade '+l:'';if(s.value&&l){g[s.value]=l;opts++;}});
+    if(!opts)done=false;
+    if(!done){radios.forEach(function(r){r.parentNode.hidden=false;});note.hidden=false;
+      note.textContent='Enter her marks in all the compulsory subjects and at least one optional subject to see the combinations she qualifies for.';show();return;}
+    var n=0;
+    radios.forEach(function(r){var ok=r.getAttribute('data-req').split('|').every(function(q){var p=q.split(':');var h=g[p[0]];
+      return h&&L.indexOf(h)<=L.indexOf(p[1]);});r.parentNode.hidden=!ok;if(!ok&&r.checked)r.checked=false;if(ok)n++;});
+    note.hidden=false;
+    note.textContent=n?'She qualifies for '+n+' combination'+(n>1?'s':'')+'. Choose the one for this application.':'With these results she does not qualify for any combination online. Please contact the school\'s Admissions Office.';
+    show();
   }
-  radios.forEach(function(x){x.addEventListener('change',u)});
-  [].slice.call(document.querySelectorAll('select[data-uce-grade]')).forEach(function(x){x.addEventListener('change',u)});
+  function show(){[].slice.call(document.querySelectorAll('div[data-uce-section]')).forEach(function(d){
+    var any=[].slice.call(d.querySelectorAll('label')).some(function(l){return !l.hidden;});d.hidden=!any;
+    var h=document.querySelector('p[data-uce-section="'+d.getAttribute('data-uce-section')+'"]');if(h)h.hidden=!any;});}
+  [].slice.call(document.querySelectorAll('[data-uce-mark],[data-uce-opt],[data-uce-opt-mark]')).forEach(function(x){
+    x.addEventListener('input',u);x.addEventListener('change',u);});
   u();
 })();
 

@@ -50,7 +50,7 @@ object DemoData {
             learner = Learner(name, dob, "Ugandan", "LIN2022S50000$n", null, ANGLICAN),
             guardian = Guardian(parent, "Parent", phone, null, demoEmail(parent), district, "$district Municipality", demoNin(n + 5)),
             residence = Residence.Boarding,
-            uce = UceResults(school, centre, "$centre/01$n", 2025, grades = demoUceGrades(c, agg, n)),
+            uce = demoUce(school, centre, "$centre/01$n", c, agg, n),
             aLevel = ALevelChoice(c.code, c.section, c.principals, c.subsidiary),
             status = status,
             createdAt = T,
