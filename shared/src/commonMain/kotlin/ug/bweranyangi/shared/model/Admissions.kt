@@ -138,6 +138,18 @@ data class ALevelChoice(
     val subsidiary: Subsidiary,
 )
 
+/**
+ * An S.5 applicant who is in S.4 at Bweranyangi now. On the full platform she is [verified] against the students
+ * register (same admission number, in S.4, with the same LIN or date of birth); the office can also tick it.
+ */
+@Serializable
+data class ReturningStudent(
+    val admissionNumber: String,
+    val verified: Boolean = false,
+    /** How it was confirmed, e.g. "Students register" or the name of the officer who checked */
+    val verifiedBy: String? = null,
+)
+
 /** S.2-S.4 and S.6 transfer requests */
 @Serializable
 data class TransferDetails(
@@ -159,6 +171,8 @@ data class Application(
     val ple: PleResults? = null,
     val uce: UceResults? = null,
     val aLevel: ALevelChoice? = null,
+    /** S.5 only: she is in S.4 at Bweranyangi now */
+    val returning: ReturningStudent? = null,
     val transfer: TransferDetails? = null,
     /** Stored path of the uploaded result slip / report card */
     val documentPath: String? = null,

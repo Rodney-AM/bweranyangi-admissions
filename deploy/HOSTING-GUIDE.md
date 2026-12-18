@@ -72,6 +72,9 @@ as the website address (it is used in parents' SMS and emails), and let it repub
 | Turn on SMS or email later | Run `setup-cloud.bat` again and answer "yes" to SMS / email |
 | See errors | Google Cloud console > Cloud Run > `bweras` > Logs |
 | Backups | Cloud Storage > bucket `…-files` > `backups/` - one file per day, last 30 days |
+| Backups, second place | Bucket `…-backup-copy` in Johannesburg - one copy a week, 12 weeks kept, each copy locked for 30 days. Every copy is test-restored automatically; the result is in `backups/restore-check.txt` and on `/health` |
+| A copy on this computer | Run `deploy\download-backup.bat` (saves the newest backup in Documents\Bweranyangi backups, keeps 8). Once a month is enough |
+| SMS delivery reports | After `deploy.bat`, put the address it prints into the Africa's Talking dashboard (SMS > Callback URLs > Delivery Reports). SMS that do not reach the phone then show in the office under "Message not delivered" |
 | New office (desktop) app version | Raise `desktopAppVersion` in `composeApp/build.gradle.kts`, run `make-desktop-installer.bat` with the live address, then `deploy\publish-desktop-app.bat`. Office computers show "A new version is available" with a Download button |
 
 ### Restoring the database from a backup

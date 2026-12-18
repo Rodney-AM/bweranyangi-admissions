@@ -28,7 +28,7 @@ object Uce {
         "History and Political Education",
     )
 
-    /** Optional subjects she may have taken (one or two) */
+    /** Optional subjects she may have taken (one to three) */
     val electives = listOf(
         "Agriculture",
         "Art and Design",
@@ -45,7 +45,7 @@ object Uce {
     )
 
     const val MIN_ELECTIVES = 1
-    const val MAX_ELECTIVES = 2
+    const val MAX_ELECTIVES = 3
 
     val subjects: List<String> = compulsory + electives
 

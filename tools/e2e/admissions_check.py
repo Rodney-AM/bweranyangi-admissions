@@ -264,6 +264,32 @@ def s5():
         check("S.5", "PCM/ICT learner is placed in stream C (Physics and Mathematics)", u.get("stream") == "C", u.get("stream"))
         fee = (u.get("commitmentFee") or {}).get("amountUgx")
         check("Fees", "Commitment fee is UGX 500,000", fee == 500000, fee)
+    # Returning Bweranyangi S.4 girls
+    a = app5("TEST Own Student", "U0555/010", "+256772900970", "PCM/ICT", grades("B", ICT="B"))
+    a["returning"] = {"admissionNumber": ""}
+    r = submit(a)
+    check("S.5", "A Bweranyangi S.4 girl must give her admission number", r.status_code == 422 and "admission number" in r.text, r.text[:200])
+    a["returning"] = {"admissionNumber": "bgs/s1/2023/045", "verified": True}
+    r = submit(a)
+    ok = r.status_code == 200
+    rid = r.json().get("id") if ok else None
+    got = get_app(rid).get("returning", {}) if rid else {}
+    check("S.5", "Her application is marked as a Bweranyangi S.4 girl, not confirmed until checked (the app cannot confirm itself)",
+          ok and got.get("admissionNumber") == "BGS/S1/2023/045" and got.get("verified") is False, got)
+    if rid:
+        c = requests.post(f"{API}/{rid}/returning", headers=off, json={"verified": True})
+        check("S.5", "The office confirms she is a Bweranyangi S.4 girl", c.status_code == 200 and c.json()["returning"]["verified"] is True, c.text[:150])
+        c = requests.post(f"{API}/{rid}/returning", json={"verified": False})
+        check("Security", "Confirming a Bweranyangi girl needs a staff sign-in", c.status_code == 401, c.status_code)
+    # SMS delivery reports: the address exists only with the secret key set up on the server
+    d = requests.post(B + "/api/v1/sms/delivery/anything", data={"id": "ATXid_x", "status": "Success"})
+    check("Security", "SMS delivery-report address is closed without the secret key", d.status_code == 404, d.status_code)
+    g = requests.get(B + "/static/site/guides/how-to-apply.pdf")
+    check("Website", "The parents' step-by-step guide (PDF) is on the website and linked from the Admissions page",
+          g.status_code == 200 and g.content[:5] == b"%PDF-" and "how-to-apply.pdf" in requests.get(B + "/admissions").text)
+    page = requests.get(B + "/basic/apply/S5").text
+    check("S.5", "The S.5 form allows up to three optional subjects and asks about Bweranyangi S.4 girls",
+          "uce.opt.2.subject" in page and "uce.ownStudent" in page)
     bio = [x for x in requests.get(API + "?group=s5", headers=off).json()
            if x["status"] == "Admitted" and (x.get("aLevel") or {}).get("combinationCode") in ("BCM/ICT", "BAC/SM")]
     check("S.5", "Biology combinations are in stream B", bio and all(x.get("stream") == "B" for x in bio), [x.get("stream") for x in bio][:5])

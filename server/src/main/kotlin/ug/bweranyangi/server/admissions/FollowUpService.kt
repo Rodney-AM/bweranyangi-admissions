@@ -158,7 +158,11 @@ class FollowUpService(
     fun waitingOrder(cls: EntryClass): List<Application> {
         val waiting = repo.list(listOf(cls)).filter { it.status == ApplicationStatus.Waitlisted }
         return if (cls.isMainIntake) {
-            waiting.sortedWith(compareBy<Application> { it.late }.thenBy { it.score ?: 99 }.thenBy { it.createdAt })
+            waiting.sortedWith(
+                compareBy<Application> { it.late }
+                    .thenBy { !(service.settings().returningFirst && it.returning != null) }
+                    .thenBy { it.score ?: 99 }.thenBy { it.createdAt },
+            )
         } else {
             waiting.sortedWith(compareBy<Application> { it.late }.thenBy { it.createdAt })
         }
