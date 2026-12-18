@@ -185,7 +185,7 @@ fun FlowContent.homePage(news: List<NewsPost>, events: List<SchoolEvent>, settin
     // Welcome
     section("section container grid-2 align-center") {
         div("photo-wrap") {
-            img(src = "/static/site/life/prize-day.jpg", alt = "Students and staff at Bweranyangi", classes = "photo") { attributes["loading"] = "lazy" }
+            img(src = "/static/site/gallery/s-c27-prefects.jpg", alt = "The Students' Prefectorial Body 2026-2027, seated in front of the school hall", classes = "photo") { attributes["loading"] = "lazy" }
             div("photo-tag") { p("photo-tag-year") { +"1912" }; p { +"Mbarara → Bweranyangi Hill" } }
         }
         div {
