@@ -40,6 +40,9 @@ private val CLASSES = listOf(
     ClassCard("S.6", "A' Level", "UACE candidate class - limited"),
 )
 
+/** The parents' two-page guide to applying online (made from the form's own screens) */
+const val HOW_TO_APPLY_GUIDE = "/static/site/guides/how-to-apply.pdf"
+
 internal fun slug(code: String) = code.replace(".", "").lowercase()
 
 internal fun cutOffLabel(value: Int?, exam: String) =
@@ -182,7 +185,7 @@ fun FlowContent.homePage(news: List<NewsPost>, events: List<SchoolEvent>, settin
     // Welcome
     section("section container grid-2 align-center") {
         div("photo-wrap") {
-            img(src = "/static/site/life/prize-day.jpg", alt = "Students and staff at Bweranyangi", classes = "photo") { attributes["loading"] = "lazy" }
+            img(src = "/static/site/gallery/s-c27-prefects.jpg", alt = "The Students' Prefectorial Body 2026-2027, seated in front of the school hall", classes = "photo") { attributes["loading"] = "lazy" }
             div("photo-tag") { p("photo-tag-year") { +"1912" }; p { +"Mbarara → Bweranyangi Hill" } }
         }
         div {
@@ -737,13 +740,14 @@ fun FlowContent.admissionsPage(admissionDates: List<SchoolEvent> = emptyList()) 
         ol("steps mt") {
             listOf(
                 "Fill in the form" to "Learner and parent details, results and choices.",
-                "Upload documents" to "Result slip or report card as a PDF or photo (max 5 MB).",
+                "Upload documents" to "Result slip or report card as a PDF (max 5 MB). Use your phone's scanner to save a photo as a PDF.",
                 "Receive a decision" to "There is no application fee. You get an SMS (and email) confirming receipt, and another when a decision is made.",
                 "Confirm the place" to "If admitted, pay the commitment fee at the bank by the date given, then bring the bank receipt to school to collect the admission form. The fee becomes part of the school fees and is not refundable.",
             ).forEachIndexed { i, (t, d) ->
                 li("step") { span("step-num") { +"${i + 1}" }; p("feature-title") { +t }; p("muted small") { +d } }
             }
         }
+        a(HOW_TO_APPLY_GUIDE, classes = "link mt-sm") { attributes["download"] = "Bweranyangi-how-to-apply.pdf"; +"Download the step-by-step guide with pictures (PDF, 2 pages) »" }
     }
     section("band-white") {
         div("section container grid-2") {
@@ -862,6 +866,7 @@ fun FlowContent.faqPage() {
             "What are the cut-off points?" to "Cut-off points are announced after the national results are released. They will be shown on the Admissions page.",
             "How will I know whether my daughter has been admitted?" to "You receive an SMS and email (if you gave one) from the Admissions Office. You can also use 'Track application' with your reference number and phone number, which shows the commitment fee and bank details once she is admitted.",
             "What does she need to join S.5?" to "New UCE results (${Uce.FIRST_NEW_YEAR} or later). For a science combination she needs B or better in each of its subjects; for a humanities combination, C or better. She can only take subjects she took at O' Level, except Economics, which needs C or better in Mathematics.",
+            "Is there a guide to filling in the form?" to "Yes: a two-page guide with pictures of each step, for S.1 and S.5, is on the Admissions page (Download the step-by-step guide). It can also be printed.",
             "Which A' Level combinations are offered?" to School.combinations.joinToString(", ") { it.code } + ". Every student also takes General Paper and Sub-ICT or Sub-Maths.",
             "Is Bweranyangi a boarding school?" to "Yes. Bweranyangi is a full boarding school for girls, founded by the Church of Uganda (Diocese of West Ankole). All learners are boarders.",
             "When can parents visit?" to "Visiting days are announced by the school each term. Please call ahead before visiting.",

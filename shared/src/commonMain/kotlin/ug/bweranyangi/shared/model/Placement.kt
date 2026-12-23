@@ -56,6 +56,8 @@ data class WalkInRequest(
     val guardianNin: String = "",
     /** Passport number, for a parent without a Ugandan national ID */
     val guardianPassport: String = "",
+    /** No NIN or passport yet: the parent will bring the ID to the school */
+    val guardianIdToFollow: Boolean = false,
     val district: String,
     val address: String = "",
     val previousSchool: String,

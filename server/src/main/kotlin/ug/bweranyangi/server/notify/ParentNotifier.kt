@@ -74,7 +74,7 @@ class ParentNotifier(
     suspend fun smsAgain(app: Application, kind: NoticeKind, text: String, by: String): ParentNotice? {
         if (!sms.enabled) return null
         val r = sms.send(app.guardian.phone, text)
-        return ParentNotice(NoticeChannel.Sms, kind, app.guardian.phone, text, Instant.now().toString(), by, r.sent, r.error)
+        return ParentNotice(NoticeChannel.Sms, kind, app.guardian.phone, text, Instant.now().toString(), by, r.sent, r.error, providerId = r.messageId)
     }
 
     private suspend fun send(
@@ -93,7 +93,7 @@ class ParentNotifier(
             // this message goes by email only
         } else if (sms.enabled) {
             val r = sms.send(app.guardian.phone, smsText)
-            out += ParentNotice(NoticeChannel.Sms, kind, app.guardian.phone, smsText, now, by, r.sent, r.error)
+            out += ParentNotice(NoticeChannel.Sms, kind, app.guardian.phone, smsText, now, by, r.sent, r.error, providerId = r.messageId)
         } else if (simulateSms) {
             DemoOutbox.add("sms", app.guardian.phone, app.guardian.fullName, null, smsText, now, kind.label, app.id)
             out += ParentNotice(NoticeChannel.Sms, kind, app.guardian.phone, smsText, now, by, delivered = true, simulated = true)
