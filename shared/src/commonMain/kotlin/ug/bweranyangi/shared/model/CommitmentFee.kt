@@ -48,7 +48,7 @@ enum class NoticeChannel(val label: String) {
 enum class NoticeKind(val label: String) {
     /** Sent the moment the application is submitted */
     Received("Application received"),
-    /** Sent on admission: pay the commitment fee, then collect the admission form */
+    /** Sent on admission: pay the commitment fee, then collect the admission letter */
     Admission("Admission and commitment fee"),
     /** Places full for now: on the waiting list */
     Waitlisted("Waiting list"),
@@ -80,6 +80,11 @@ data class ParentNotice(
     val error: String? = null,
     /** Demo mode: shown in the demo phone / inbox instead of really being sent */
     val simulated: Boolean = false,
+    /** The SMS provider's id for the message, to match its delivery report */
+    val providerId: String? = null,
+    /** From the provider's delivery report: "Delivered", "Failed" or blank while waiting */
+    val deliveryStatus: String? = null,
+    val deliveredAt: String? = null,
 )
 
 /**
@@ -101,8 +106,8 @@ data class AdmissionSettings(
     val branch: String = "",
     /** Extra instructions shown on the track page, e.g. what to write on the deposit slip */
     val instructions: String = "Write the learner's name and admission number on the bank deposit slip.",
-    /** After paying: where and when to collect the admission form */
-    val collectionInstructions: String = "After paying, come to the school's Admissions Office (Monday to Friday, 8:00 am to 5:00 pm) with the bank receipt to collect the admission form.",
+    /** After paying: where and when to collect the admission letter */
+    val collectionInstructions: String = "After paying, come to the school's Admissions Office (Monday to Friday, 8:00 am to 5:00 pm) with the bank receipt to collect the admission letter.",
     /** Send the SMS and email automatically as soon as a learner is admitted */
     val autoNotify: Boolean = true,
     /** Houses (dormitories) with their rooms and beds; every learner is a boarder */
@@ -132,12 +137,17 @@ data class AdmissionSettings(
     val reportingDates: Map<String, String> = emptyMap(),
     val reportingTime: String = "8:00 am to 5:00 pm",
     /** What to bring on reporting day, one item per line */
-    val whatToBring: String = "The admission form, filled in and signed\nThe bank receipt for the commitment fee\nThe result slip or last report card\nA copy of the birth certificate\nTwo passport photographs\nThe school uniform and the items on the requirements list",
+    val whatToBring: String = "The admission form, filled in and signed\nThe result slip or last report card\nA copy of the birth certificate\nTwo passport photographs\nThe school uniform and the items on the requirements list",
     /** Interviews and placement tests for transfers */
     val interviewPlace: String = "Admissions Office",
     val interviewNote: String = "Please bring the latest report card, a pen, a pencil and a mathematical set.",
     /** Cost of one SMS page, used to price messages to a group */
     val smsCostUgx: Long = 30,
+    /** S.5: girls in S.4 at Bweranyangi now come first on the waiting list and in lists sorted by results */
+    val returningFirst: Boolean = false,
+    /** The fees structure and the requirements list, printed with each admission letter (saved on their own) */
+    val fees: FeesStructure = FeesStructure(),
+    val requirements: RequirementsList = RequirementsList(),
 ) {
     /** The reporting details for a class, blank date when not set */
     fun reportingFor(cls: EntryClass): ReportingInfo = ReportingInfo(
@@ -192,6 +202,22 @@ data class FeeReceiptRequest(
 /** Body of POST /api/v1/applications/{id}/placement - change stream and/or house */
 @Serializable
 data class PlacementRequest(val stream: String?, val house: String?, val room: String? = null)
+
+/** The office confirms (or clears) that an S.5 applicant is in S.4 at Bweranyangi now */
+@Serializable
+data class ReturningRequest(val verified: Boolean)
+
+/** The office records the parent's ID once it is brought in (for applications marked "ID to follow") */
+@Serializable
+data class ParentIdRequest(val nin: String = "", val passport: String = "")
+
+/** Reporting day: the code on an admission letter, typed or from a QR scanner */
+@Serializable
+data class LetterLookupRequest(val code: String)
+
+/** The parent's full ID number, for the Director of Studies (each look is logged) */
+@Serializable
+data class ParentIdView(val nin: String? = null, val passport: String? = null)
 
 /** Short-lived link key for printable lists (so the session token never appears in a URL) */
 @Serializable
@@ -429,9 +455,9 @@ object ParentMessages {
                 if (s.accountNumber.isBlank()) EmailPart.Paragraph("For the bank details, please call the school office on ${School.PHONE}.") else null,
                 s.instructions.trim().takeIf { it.isNotEmpty() }?.let { EmailPart.Paragraph(ParentEmail.tidy(it)) },
                 EmailPart.Paragraph(Admissions.COMMITMENT_FEE_POLICY + " Online payment is not available; please pay at the bank and keep the deposit slip."),
-                EmailPart.Heading("2. Collect the admission form"),
+                EmailPart.Heading("2. Collect the admission letter"),
                 s.collectionInstructions.trim().takeIf { it.isNotEmpty() }?.let { EmailPart.Paragraph(ParentEmail.tidy(it)) },
-                EmailPart.Paragraph("Please bring the bank receipt (deposit slip). The admission form is issued only on presentation of the receipt.", strong = true),
+                EmailPart.Paragraph("Please bring the bank receipt (deposit slip). The admission letter is issued only on presentation of the receipt.", strong = true),
                 EmailPart.Note("If the commitment fee is not paid by the deadline, the place may be offered to another applicant."),
                 EmailPart.Link("Track the application", trackUrl),
             ),

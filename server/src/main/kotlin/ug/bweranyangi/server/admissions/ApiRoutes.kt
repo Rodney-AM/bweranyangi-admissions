@@ -49,6 +49,8 @@ import ug.bweranyangi.shared.model.ReleaseRequest
 import ug.bweranyangi.shared.model.ReleaseResult
 import ug.bweranyangi.shared.model.ReminderResult
 import ug.bweranyangi.shared.model.ReportedRequest
+import ug.bweranyangi.shared.model.ParentIds
+import io.ktor.server.response.respondBytes
 
 /**
  * Admissions office REST API used by the Compose apps (Desktop, Web, Android, iOS).
@@ -59,7 +61,8 @@ fun Route.admissionsApi(service: AdmissionsService, followUp: FollowUpService, c
     route("/api/v1/applications") {
         get {
             if (!call.isStaff(config, auth)) return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
-            call.respond(service.list(call.group()))
+            // Parents' ID numbers are shown only in part on staff screens
+            call.respond(service.list(call.group()).map(ParentIds::masked))
         }
 
         get("/stats") {
@@ -99,7 +102,49 @@ fun Route.admissionsApi(service: AdmissionsService, followUp: FollowUpService, c
             if (!call.isStaff(config, auth)) return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
             val app = service.find(call.parameters["id"].orEmpty())
                 ?: return@get call.respond(HttpStatusCode.NotFound, ApiError("Application not found"))
-            call.respond(app)
+            call.respond(ParentIds.masked(app))
+        }
+
+        /** The parent's full NIN / passport number: Director of Studies only, written in the application's history */
+        get("/{id}/parent-id") {
+            val user = call.staffUser(config, auth) ?: return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            call.answer { service.revealParentId(call.parameters["id"].orEmpty(), user) }
+        }
+
+        /** One learner's admission letter (PDF). Signed-in staff, or a 30-minute link key (?t=…) so a browser tab can open it */
+        get("/{id}/letter") {
+            val allowed = call.isStaff(config, auth) || PrintTokens.user(call.request.queryParameters["t"]) != null
+            if (!allowed) return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val pdf = service.letterPdf(call.parameters["id"].orEmpty())
+                ?: return@get call.respond(HttpStatusCode.NotFound, ApiError("No admission letter: she is not admitted, or her place was released"))
+            call.pdfInline(pdf, "Admission letter.pdf")
+        }
+
+        /** Every admission letter of a class, one per page, for printing */
+        get("/letters") {
+            val allowed = call.isStaff(config, auth) || PrintTokens.user(call.request.queryParameters["t"]) != null
+            if (!allowed) return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val group = call.group()
+            call.pdfInline(service.lettersPdf(group.entryClass), "Admission letters ${group.entryClass.label}.pdf")
+        }
+
+        /** The fees structure or requirements list of a level (?level=OLevel / ALevel), as a headed PDF */
+        get("/documents/{kind}") {
+            val allowed = call.isStaff(config, auth) || PrintTokens.user(call.request.queryParameters["t"]) != null
+            if (!allowed) return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val kind = ug.bweranyangi.shared.model.SchoolDocumentKind.entries.firstOrNull { it.slug == call.parameters["kind"] }
+                ?: return@get call.respond(HttpStatusCode.NotFound, ApiError("No such document"))
+            val level = ug.bweranyangi.shared.model.SchoolLevel.entries.firstOrNull { it.name == call.request.queryParameters["level"] } ?: ug.bweranyangi.shared.model.SchoolLevel.OLevel
+            call.pdfInline(service.schoolDocumentPdf(kind, level), "${kind.title} ${level.short}.pdf")
+        }
+
+        /** Reporting day: find the learner by the code on her admission letter (typed, or a scanned QR address) */
+        post("/letter-lookup") {
+            call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<ug.bweranyangi.shared.model.LetterLookupRequest>()
+            val app = service.findByLetter(body.code)
+                ?: return@post call.respond(HttpStatusCode.NotFound, ApiError("No admission letter has this code. Check the code; if it is right, the letter is not genuine."))
+            call.respond(ParentIds.masked(app))
         }
 
         // Change history of one application, newest first
@@ -175,6 +220,20 @@ fun Route.admissionsApi(service: AdmissionsService, followUp: FollowUpService, c
             val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
             val body = call.receive<PlacementRequest>()
             call.answer { service.setPlacement(call.parameters["id"].orEmpty(), body.stream, body.house, body.room, user) }
+        }
+
+        /** The office confirms that an S.5 applicant is in S.4 at Bweranyangi now (or clears it) */
+        post("/{id}/returning") {
+            val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<ug.bweranyangi.shared.model.ReturningRequest>()
+            call.answer { service.setReturningVerified(call.parameters["id"].orEmpty(), body.verified, user) }
+        }
+
+        /** The office records the parent's NIN or passport number (applications marked "ID to follow") */
+        post("/{id}/parent-id") {
+            val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<ug.bweranyangi.shared.model.ParentIdRequest>()
+            call.answer { service.setParentId(call.parameters["id"].orEmpty(), body.nin, body.passport, user) }
         }
 
         /** Walk-in: a learner entered by the office, admitted straight away by default */
@@ -280,6 +339,12 @@ fun Route.admissionsApi(service: AdmissionsService, followUp: FollowUpService, c
             if (!call.isStaff(config, auth)) return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
             call.respond(settingsView(service.settings(), service, notifier, config))
         }
+        /** The fees structure and the requirements list (Director of Studies) */
+        put("/documents") {
+            val user = call.staffUser(config, auth) ?: return@put call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<ug.bweranyangi.shared.model.SchoolDocumentsRequest>()
+            call.answer { settingsView(service.saveSchoolDocuments(body, user), service, notifier, config) }
+        }
         post {
             val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
             val body = call.receive<AdmissionSettings>()
@@ -297,7 +362,22 @@ private suspend inline fun <reified T : Any> ApplicationCall.answer(block: () ->
     } catch (e: ForbiddenException) {
         return respond(HttpStatusCode.Forbidden, ApiError(e.message ?: "Not allowed"))
     }
-    if (result == null) respond(HttpStatusCode.NotFound, ApiError("Application not found")) else respond(result)
+    when (result) {
+        null -> respond(HttpStatusCode.NotFound, ApiError("Application not found"))
+        // Parents' ID numbers are shown only in part on staff screens
+        is ug.bweranyangi.shared.model.Application -> respond(ParentIds.masked(result))
+        else -> respond(result)
+    }
+}
+
+/** A PDF shown in the browser (not downloaded), never cached */
+private suspend fun ApplicationCall.pdfInline(bytes: ByteArray, fileName: String) {
+    response.header(HttpHeaders.CacheControl, "private, no-store")
+    response.header(
+        HttpHeaders.ContentDisposition,
+        io.ktor.http.ContentDisposition.Inline.withParameter(io.ktor.http.ContentDisposition.Parameters.FileName, fileName).toString(),
+    )
+    respondBytes(bytes, io.ktor.http.ContentType.Application.Pdf)
 }
 
 /** A signed-in admissions staff account (the legacy shared code has no user, so it cannot record fees) */

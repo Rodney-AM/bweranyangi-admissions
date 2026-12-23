@@ -10,6 +10,8 @@ The server checks itself every 10 minutes and sends an SMS and/or email when:
 | Less than 1 GB of disk space left | SMS and email | "… only 800 MB of disk space is left" |
 | 20 or more errors in an hour | SMS and email | "… 25 errors in the last hour" |
 | SMS to parents failing for an hour | Email only (SMS may be what is down) | "… SMS to parents have been failing" |
+| No database backup for 36 hours | SMS and email | "… No database backup for 1 days" |
+| The weekly test restore failed, or has not run for 9 days | SMS and email | "… The weekly test restore of the backup failed" |
 
 Each alert is repeated at most every 6 hours while the problem lasts, and a "Back to normal" message follows when it
 clears. In demo mode alerts are only written to the log.
@@ -31,6 +33,15 @@ A server that is switched off cannot send anything, so a free outside monitor ch
 
 `/health` answers `{"status":"ok", "database":true, "diskFreeMb":…, "errorsLastHour":…}`. It answers with code 503
 when the database is down, and `"status":"attention"` with the reasons when something needs looking at.
+
+## SMS delivery reports
+
+Africa's Talking tells the server, for every SMS, whether it reached the phone. Delivered SMS show as "delivered" on
+the applicant's screen; SMS that did not arrive (phone off, number not on the network, no credit on the school's SMS
+account) show the reason in plain words, appear under **Message not delivered** in the office, and are tried again
+automatically during the day. To switch it on, put the address that `deploy.bat` prints into the Africa's Talking
+dashboard (SMS > Callback URLs > Delivery Reports). The address carries a secret key (`AT_CALLBACK_KEY`, in Secret
+Manager); without it the address does not exist.
 
 ## Two-step sign-in (Director of Studies)
 

@@ -37,4 +37,6 @@ data class TrackResponse(
     val interview: InterviewNotice? = null,
     /** True when an admitted learner's place was later released */
     val placeReleased: Boolean = false,
+    /** The commitment fee is recorded: the admission letter is ready to collect at the school */
+    val letterReady: Boolean = false,
 )

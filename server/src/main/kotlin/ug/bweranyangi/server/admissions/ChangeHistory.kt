@@ -11,6 +11,8 @@ import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.Table
 import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.or
+import org.jetbrains.exposed.sql.update
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
 import ug.bweranyangi.shared.api.BwerasJson
@@ -74,6 +76,8 @@ object ChangeHistory {
         "guardian.phone" to "Parent's phone",
         "guardian.email" to "Parent's email",
         "guardian.nin" to "Parent's NIN",
+        "guardian.passport" to "Parent's passport number",
+        "guardian.idToFollow" to "Parent's ID to follow",
         "ple.indexNumber" to "PLE index number",
         "uce.indexNumber" to "UCE index number",
         "reportedAt" to "Reported on",
@@ -106,10 +110,15 @@ object ChangeHistory {
         }
     }
 
+    /** Parents' ID numbers: the history shows only the start and end (like staff screens) */
+    private val hiddenIds = setOf("guardian.nin", "guardian.passport")
+
+    private fun hideIds(m: MutableMap<String, String?>) = hiddenIds.forEach { k -> if (m.containsKey(k)) m[k] = ug.bweranyangi.shared.model.ParentIds.mask(m[k]) }
+
     /** Field by field: what changed between two saved versions (null old = new record) */
     fun diff(old: JsonElement?, new: JsonElement): List<FieldChange> {
-        val a = mutableMapOf<String, String?>().also { flatten(old, "", it) }
-        val b = mutableMapOf<String, String?>().also { flatten(new, "", it) }
+        val a = mutableMapOf<String, String?>().also { flatten(old, "", it) }.also(::hideIds)
+        val b = mutableMapOf<String, String?>().also { flatten(new, "", it) }.also(::hideIds)
         return (a.keys + b.keys).distinct()
             .filter { k -> skipped.none { k == it || k.startsWith("$it.") } }
             .filter { k -> (a[k] ?: "") != (b[k] ?: "") }
@@ -160,6 +169,17 @@ object ChangeHistory {
     }
 
     /** Newest first */
+    /** A history line with no field change, e.g. "Parent's ID number viewed" */
+    fun note(db: Database, subject: String, by: String, action: String) = transaction(db) {
+        HistoryTable.insert {
+            it[HistoryTable.subject] = subject
+            it[at] = Instant.now().toString()
+            it[HistoryTable.by] = by.take(160)
+            it[HistoryTable.action] = action.take(300)
+            it[HistoryTable.changes] = "[]"
+        }
+    }
+
     fun list(db: Database, subject: String, limit: Int = 300): List<HistoryEntry> = transaction(db) {
         HistoryTable.selectAll().where { HistoryTable.subject eq subject }
             .orderBy(HistoryTable.id, SortOrder.DESC).limit(limit)
@@ -170,4 +190,31 @@ object ChangeHistory {
                 )
             }
     }
+}
+
+/**
+ * Start-up: hides parents' ID numbers in history lines written before they were hidden (only the start and end are
+ * kept). Returns how many lines were changed.
+ */
+fun hideIdsInOldHistory(db: org.jetbrains.exposed.sql.Database): Int {
+    val labels = setOf("Parent's NIN", "Parent's passport number", "Guardian - nin", "Guardian - passport")
+    val rows = org.jetbrains.exposed.sql.transactions.transaction(db) {
+        HistoryTable.select(HistoryTable.id, HistoryTable.changes)
+            .where { (HistoryTable.changes like "%Parent's NIN%") or (HistoryTable.changes like "%Guardian - nin%") or (HistoryTable.changes like "%passport%") }
+            .map { it[HistoryTable.id] to it[HistoryTable.changes] }
+    }
+    var n = 0
+    rows.forEach { (id, text) ->
+        val changes = runCatching { BwerasJson.decodeFromString(ListSerializer(FieldChange.serializer()), text) }.getOrNull() ?: return@forEach
+        val hidden = changes.map { c ->
+            if (c.label in labels) c.copy(before = ug.bweranyangi.shared.model.ParentIds.mask(c.before), after = ug.bweranyangi.shared.model.ParentIds.mask(c.after)) else c
+        }
+        if (hidden != changes) {
+            org.jetbrains.exposed.sql.transactions.transaction(db) {
+                HistoryTable.update({ HistoryTable.id eq id }) { it[HistoryTable.changes] = BwerasJson.encodeToString(ListSerializer(FieldChange.serializer()), hidden) }
+            }
+            n++
+        }
+    }
+    return n
 }

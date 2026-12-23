@@ -87,6 +87,8 @@ fun FlowContent.basicNotice() {
         strong { +"Basic version: " }
         +"this simple form works on every phone. "
         strong { +"There is no application fee." }
+        +" "
+        a(HOW_TO_APPLY_GUIDE) { attributes["download"] = "Bweranyangi-how-to-apply.pdf"; +"Step-by-step guide (PDF)" }
     }
 }
 
@@ -156,6 +158,10 @@ fun FlowContent.applicationFormPage(cls: EntryClass, state: FormState) {
                         textField(state, "guardian.relationship", "Relationship", placeholder = "Mother, Father, Guardian…")
                         textField(state, "guardian.nin", "Parent's National ID number (NIN)", hint = "14 characters on the national ID, starting CM or CF", placeholder = "CM12345678ABCD", required = false, mono = true)
                         textField(state, "guardian.passport", "Passport number (only if the parent has no Ugandan national ID)", required = false, mono = true)
+                        label("check wide") {
+                            input(type = InputType.checkBox, name = "guardian.idToFollow") { checked = state.v("guardian.idToFollow") == "on" }
+                            span { +"ID to follow: the parent has no NIN or passport yet and will bring an ID to the school by reporting day" }
+                        }
                         textField(state, "guardian.phone", "Phone number", type = InputType.tel, placeholder = "0772 123456", mono = true)
                         textField(state, "guardian.altPhone", "Alternative phone", type = InputType.tel, required = false, mono = true)
                         textField(state, "guardian.email", "Email (for the confirmation and admission letter)", type = InputType.email, required = false)
@@ -238,6 +244,20 @@ private fun FlowContent.pleSection(state: FormState) {
 
 private fun FlowContent.uceSection(state: FormState) {
     fieldSet {
+        legend { +"Is she in S.4 at Bweranyangi now?" }
+        div("combo-options") {
+            listOf("yes" to "Yes, she is in S.4 at Bweranyangi", "" to "No, she is at another school").forEach { (v, text) ->
+                label("combo-option") {
+                    input(type = InputType.radio, name = "uce.ownStudent") { value = v; checked = state.v("uce.ownStudent") == v }
+                    span { +text }
+                }
+            }
+        }
+        div("fields") {
+            textField(state, "uce.ownAdmission", "Her Bweranyangi admission number (only if yes)", required = false, placeholder = "As on her report card", mono = true)
+        }
+    }
+    fieldSet {
         legend { +"Uganda Certificate of Education (UCE) results" }
         p("muted small") { +"Online applications take the new UCE results (${Uce.FIRST_NEW_YEAR} or later). For older results please contact the Admissions Office." }
         div("fields") {
@@ -260,7 +280,7 @@ private fun FlowContent.uceSection(state: FormState) {
                     }
                 }
             }
-            p("label mt-sm") { +"Optional subjects she took (one or two)" }
+            p("label mt-sm") { +"Optional subjects she took (one to three)" }
             div("grades") {
                 repeat(Uce.MAX_ELECTIVES) { j ->
                     div("field") {
@@ -422,7 +442,7 @@ fun FlowContent.applicationDonePage(app: Application) {
                         "Keep your reference number: ${app.id}",
                         "The Admissions Office reviews applications after the closing date",
                         "If your daughter is admitted, you will receive an SMS and email asking you to pay the commitment fee at the bank by a set date. ${Admissions.COMMITMENT_FEE_POLICY}",
-                        "After paying, bring the bank receipt to the school to collect the admission form",
+                        "After paying, bring the bank receipt to the school to collect the admission letter",
                         "Track the application at any time on the school website (Track application) with this reference and your phone number",
                         "Questions? Call ${School.PHONE}",
                     ),

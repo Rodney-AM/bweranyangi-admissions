@@ -1,9 +1,17 @@
 package ug.bweranyangi.server.admissions
 
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.HttpHeaders
+import io.ktor.http.ContentType
+import io.ktor.server.response.header
+import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondRedirect
+import ug.bweranyangi.server.web.respondPage
+import ug.bweranyangi.server.web.verifyPage
 import io.ktor.http.content.PartData
 import io.ktor.http.content.forEachPart
 import io.ktor.server.request.receiveMultipart
+import io.ktor.server.request.receiveParameters
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
@@ -29,6 +37,19 @@ import ug.bweranyangi.shared.validation.ApplicationValidator
  * submit an application (no application fee) and track it. No staff token required.
  */
 fun Route.publicApi(service: AdmissionsService, config: AppConfig) {
+    // Africa's Talking calls this for each SMS with its delivery report. The secret key in the address keeps others out;
+    // without a key set up on the server the address does not exist. Always answers 200 so the provider does not resend.
+    post("/api/v1/sms/delivery/{key}") {
+        val key = config.smsCallbackKey
+        val given = call.parameters["key"].orEmpty()
+        if (key == null || !java.security.MessageDigest.isEqual(key.toByteArray(), given.toByteArray())) {
+            return@post call.respond(HttpStatusCode.NotFound, ApiError("Not found"))
+        }
+        val p = call.receiveParameters()
+        service.recordDelivery(p["id"].orEmpty(), p["status"].orEmpty(), p["failureReason"])
+        call.respond(HttpStatusCode.OK, mapOf("ok" to true))
+    }
+
     route("/api/v1/public/applications") {
 
         post {
@@ -108,9 +129,26 @@ fun Route.publicApi(service: AdmissionsService, config: AppConfig) {
                     interview = app.interview?.takeIf { !it.done && app.status != ApplicationStatus.Admitted && app.status != ApplicationStatus.Rejected }
                         ?.let { ug.bweranyangi.shared.model.InterviewNotice(it.kind, it.date, it.time, it.place, it.note) },
                     placeReleased = app.released != null,
+                    letterReady = AdmissionLetters.canIssue(app),
                 ),
             )
         }
+    }
+
+    /** Anyone checks an admission letter: the QR code opens /verify/CODE; /verify?code=... from the form */
+    get("/verify") {
+        val typed = call.request.queryParameters["code"]?.takeIf { it.isNotBlank() }
+        if (typed != null) return@get call.respondRedirect("/verify/" + ug.bweranyangi.shared.model.LetterCodes.normalise(typed).ifEmpty { "-" })
+        call.respondPage("Check an admission letter") { verifyPage(null, null) }
+    }
+    get("/verify/{code}") {
+        if (!PublicLimits.tracking.allow(call.clientIp())) {
+            return@get call.respond(HttpStatusCode.TooManyRequests, ApiError(PublicLimits.BUSY_MESSAGE))
+        }
+        val typed = call.parameters["code"].orEmpty()
+        call.response.header(HttpHeaders.CacheControl, "no-store")
+        call.response.header("X-Robots-Tag", "noindex")
+        call.respondPage("Check an admission letter") { verifyPage(typed, service.findByLetter(typed)) }
     }
 }
 

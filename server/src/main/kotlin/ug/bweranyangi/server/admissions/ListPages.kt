@@ -17,6 +17,7 @@ import ug.bweranyangi.shared.account.UserProfile
 import ug.bweranyangi.shared.model.Uce
 import ug.bweranyangi.shared.model.AdmissionSettings
 import ug.bweranyangi.shared.model.Application
+import ug.bweranyangi.shared.model.ParentIds
 import ug.bweranyangi.shared.model.ListColumn
 import ug.bweranyangi.shared.model.ListOnly
 import ug.bweranyangi.shared.model.ListFormat
@@ -107,7 +108,7 @@ object ListBuilder {
                 }
             }
             .filter { !o.withoutBedOnly || bed(it) == null }
-            .sortedWith(sorter(o.sort))
+            .sortedWith(sorter(o.sort, settings.returningFirst))
 
         val groups: List<Pair<String, List<Application>>> = when (o.grouping) {
             ListGrouping.None -> listOf("" to learners)
@@ -126,7 +127,7 @@ object ListBuilder {
                 )
                 .map { (k, v) ->
                     val title = k?.let { n -> settings.house(n)?.let { h -> if (h.abbreviation.isBlank()) h.name else "${h.name} (${h.abbreviation})" } } ?: "Without a bed yet"
-                    title to v.sortedWith(compareBy<Application> { a -> bed(a)?.second?.let { r -> bed(a)!!.first.rooms.indexOf(r) } ?: 99 }.thenBy { it.entryClass.ordinal }.then(sorter(o.sort)))
+                    title to v.sortedWith(compareBy<Application> { a -> bed(a)?.second?.let { r -> bed(a)!!.first.rooms.indexOf(r) } ?: 99 }.thenBy { it.entryClass.ordinal }.then(sorter(o.sort, settings.returningFirst)))
                 }
             ListGrouping.Room -> learners.groupBy { bed(it)?.let { (h, r) -> h.name to r.label } }.entries
                 .sortedWith(
@@ -135,7 +136,7 @@ object ListBuilder {
                 )
                 .map { (k, v) ->
                     val title = k?.let { (h, r) -> "$h - Room $r" } ?: "Without a bed yet"
-                    title to v.sortedWith(compareBy<Application> { it.entryClass.ordinal }.then(sorter(o.sort)))
+                    title to v.sortedWith(compareBy<Application> { it.entryClass.ordinal }.then(sorter(o.sort, settings.returningFirst)))
                 }
         }
 
@@ -174,10 +175,10 @@ object ListBuilder {
         )
     }
 
-    private fun sorter(sort: ListSort): Comparator<Application> = when (sort) {
+    private fun sorter(sort: ListSort, returningFirst: Boolean = false): Comparator<Application> = when (sort) {
         ListSort.Name -> compareBy { it.learner.fullName.lowercase() }
         ListSort.AdmissionNo -> compareBy<Application> { it.entryClass.ordinal }.thenBy { it.admissionNumber ?: "~" }
-        ListSort.Results -> compareBy<Application> { it.score ?: 99 }.thenBy { it.learner.fullName.lowercase() }
+        ListSort.Results -> compareBy<Application> { !(returningFirst && it.returning != null) }.thenBy { it.score ?: 99 }.thenBy { it.learner.fullName.lowercase() }
     }
 
     fun cell(c: ListColumn, a: Application, n: Int): String = when (c) {
@@ -207,7 +208,7 @@ object ListBuilder {
         ListColumn.Relationship -> a.guardian.relationship
         ListColumn.Phone -> a.guardian.phone
         ListColumn.AltPhone -> a.guardian.altPhone.orEmpty()
-        ListColumn.ParentNin -> a.guardian.idText
+        ListColumn.ParentNin -> ParentIds.masked(a).guardian.idText // shown in part, like staff screens
         ListColumn.Email -> a.guardian.email.orEmpty()
         ListColumn.District -> a.guardian.district
         ListColumn.Fee -> if (a.placeConfirmed) "Paid" else "Awaiting"

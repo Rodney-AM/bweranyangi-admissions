@@ -150,6 +150,8 @@ private enum class View(val label: String) {
     NotReported("Not yet reported"),
     Reported("Reported"),
     Released("Places released"),
+    OwnStudents("Bweranyangi S.4 girls"),
+    IdToFollow("Parent ID to follow"),
 }
 
 /**
@@ -222,6 +224,26 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
             }
         }
     }
+    /** The learner's admission letter (PDF): office app preview, or a new browser tab with a 30-minute link key */
+    fun openLetter(app: Application) {
+        error = null
+        scope.launch {
+            try {
+                val url = api.letterUrl(api.printLink(), app.id)
+                if (platform.isDesktopApp) {
+                    val pdf = api.download(url)
+                    val pages = withContext(Dispatchers.Default) { platform.renderPdfPages(pdf) }
+                    if (pages.isNullOrEmpty()) platform.openInNewTab(url)
+                    else AppSignals.printPreview = PrintPreview(title = "Admission letter - ${app.learner.fullName}", fileName = "Admission letter - ${app.learner.fullName}.pdf", pdf = pdf, pages = pages)
+                } else {
+                    platform.openInNewTab(url)
+                }
+            } catch (e: Throwable) {
+                error = "Could not open the admission letter. ${friendlyError(e)}"
+            }
+        }
+    }
+
     // Ctrl+F: cursor into the search box
     LaunchedEffect(AppSignals.focusSearch) {
         if (AppSignals.focusSearch) {
@@ -320,6 +342,8 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
             View.NotReported -> a.placeConfirmed && a.reportedAt == null
             View.Reported -> a.reported
             View.Released -> a.released != null
+            View.OwnStudents -> a.returning != null
+            View.IdToFollow -> a.guardian.idPending
         }
     }
     val viewCounts = View.entries.associateWith { v -> apps.count { inView(it, v) } }
@@ -441,9 +465,17 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
                 }) { api.notifyParent(app.id, send) }
             },
             onViewDocument = { viewDocument(app) },
+            onLetter = { openLetter(app) },
+            revealId = { api.revealParentId(app.id) },
             duplicates = duplicates[app.id].orEmpty(),
             followUp = {
                 val b = busyId == app.id
+                ReturningRow(app, b) { yes ->
+                    act(app, { u -> if (u.returning?.verified == true) "${u.learner.fullName}: confirmed as a Bweranyangi S.4 girl." else "${u.learner.fullName}: confirmation cleared." }) { api.setReturning(app.id, yes) }
+                }
+                ParentIdRow(app, b) { nin, passport ->
+                    act(app, { u -> "${u.learner.fullName}: parent's ID recorded (${u.guardian.idText})." }) { api.setParentId(app.id, nin, passport) }
+                }
                 InterviewSection(
                     app, b, today, sv?.settings?.interviewPlace ?: "Admissions Office", sv?.settings?.interviewNote.orEmpty(),
                     onSchedule = { r -> act(app, { u -> "${u.learner.fullName}: ${u.interview?.kind?.label?.lowercase() ?: "interview"} set for ${u.interview?.date?.let(ParentMessages::prettyDate) ?: ""}" + if (r.notifyParent) ", parent told." else "." }) { api.scheduleInterview(app.id, r) } },
@@ -618,7 +650,10 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
             }
         }
         // ------------------------------------------------------------ Lists & printing
-        2 -> ListsCard(api, platform, printLink, group, sv?.settings, streamsInUse, compact)
+        2 -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            AdmissionLettersCard(api, platform, group, apps, onError = { error = it })
+            ListsCard(api, platform, printLink, group, sv?.settings, streamsInUse, compact)
+        }
         // ------------------------------------------------------------ Reporting day
         3 -> ReportingDayTab(
             api, platform, group, apps, sv?.settings?.reportingFor(group.entryClass)?.date.orEmpty(),
@@ -631,7 +666,10 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
         // ------------------------------------------------------------ Fees & settings
         else -> if (isAdmin) {
             if (sv != null) {
-                SettingsEditor(api, sv, compact, onSaved = { settings = it; message = "Settings saved." }, onClose = { sub = 0 })
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    SettingsEditor(api, sv, compact, onSaved = { settings = it; message = "Settings saved." }, onClose = { sub = 0 })
+                    SchoolDocumentsEditor(api, platform, sv, compact, onSaved = { settings = it })
+                }
             } else {
                 Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Brand.Crimson) }
             }
@@ -707,7 +745,14 @@ private fun ApplicantListItem(app: Application, selected: Boolean, today: String
         Column(Modifier.weight(1f).padding(start = 11.dp, top = 9.dp, bottom = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(app.learner.fullName, color = Ws.Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                listOfNotNull(app.entryClass.label, app.guardian.district.takeIf { it.isNotBlank() }, app.score?.let { "Agg $it" }, if (app.walkIn != null) "Walk-in" else null, if (app.late) "Late" else null)
+                listOfNotNull(
+                    app.entryClass.label, app.guardian.district.takeIf { it.isNotBlank() },
+                    app.uce?.grades?.takeIf { it.isNotEmpty() }?.let { g -> "UCE " + Uce.subjectsFor(app.aLevel?.combinationCode).mapNotNull { g[it] }.joinToString(" ") }
+                        ?: app.score?.let { "Agg $it" },
+                    app.returning?.let { if (it.verified) "Bweranyangi S.4" else "Bweranyangi S.4?" },
+                    if (app.walkIn != null) "Walk-in" else null, if (app.late) "Late" else null,
+                    if (app.guardian.idPending) "ID to follow" else null,
+                )
                     .joinToString(", "),
                 color = Ws.Soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
@@ -745,6 +790,8 @@ private fun ApplicationRow(
     onFee: (FeeReceiptRequest) -> Unit,
     onNotify: (send: Boolean) -> Unit,
     onViewDocument: () -> Unit,
+    onLetter: () -> Unit = {},
+    revealId: (suspend () -> ug.bweranyangi.shared.model.ParentIdView)? = null,
     duplicates: List<DuplicateHint> = emptyList(),
     followUp: @Composable () -> Unit = {},
 ) {
@@ -754,7 +801,7 @@ private fun ApplicationRow(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(app.learner.fullName, fontWeight = FontWeight.SemiBold, color = Brand.Navy900, fontSize = 16.sp)
                 Text("${app.entryClass.label}, ${app.guardian.district}", color = Brand.Muted, fontSize = 12.sp)
-                Text("${app.guardian.fullName}, ${app.guardian.phone}" + (app.guardian.idText.takeIf { it.isNotEmpty() }?.let { ", $it" } ?: ""), color = Brand.Muted, fontSize = 12.sp)
+                ParentLine(app, isAdmin, revealId)
                 val detail = when {
                     app.ple != null -> "PLE ${app.ple!!.indexNumber}, ${app.ple!!.primarySchool}"
                     app.uce != null -> "UCE ${app.uce!!.indexNumber}, ${app.uce!!.previousSchool}, ${app.aLevel?.combinationCode ?: ""}" +
@@ -800,6 +847,19 @@ private fun ApplicationRow(
             }
         }
 
+        if (app.status == ApplicationStatus.Admitted && app.released == null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (app.placeConfirmed) {
+                    ActionButton("Print admission letter", null) { onLetter() }
+                    Text(
+                        app.letter?.let { "Letter code ${ug.bweranyangi.shared.model.LetterCodes.pretty(it.code)}" } ?: "Letter, fees structure and requirements list",
+                        color = Brand.Muted, fontSize = 12.sp, fontFamily = if (app.letter != null) FontFamily.Monospace else FontFamily.Default,
+                    )
+                } else {
+                    Text("Admission letter: printed once the commitment fee is recorded", color = Brand.Muted, fontSize = 12.sp)
+                }
+            }
+        }
         if (app.status == ApplicationStatus.Admitted) {
             HorizontalDivider(color = Brand.Navy100)
             PlacementSection(app, busy, settings?.settings, streamsInUse, compact, onPlace)
@@ -1087,6 +1147,7 @@ private fun WalkInForm(
     var altPhone by remember { mutableStateOf("") }
     var parentNin by remember { mutableStateOf("") }
     var parentPassport by remember { mutableStateOf("") }
+    var parentIdLater by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var district by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
@@ -1113,7 +1174,7 @@ private fun WalkInForm(
                 val saved = api.addWalkIn(
                     WalkInRequest(
                         entryClass = cls, fullName = name, dateOfBirth = dob, lin = lin, religion = religion,
-                        guardianName = parent, relationship = relationship, phone = phone, altPhone = altPhone, email = email, guardianNin = parentNin, guardianPassport = parentPassport,
+                        guardianName = parent, relationship = relationship, phone = phone, altPhone = altPhone, email = email, guardianNin = parentNin, guardianPassport = parentPassport, guardianIdToFollow = parentIdLater,
                         district = district, address = address, previousSchool = school, indexNumber = index,
                         aggregate = aggregate.toIntOrNull(), division = division, combination = combination,
                         admitNow = admitNow, notifyParent = notify,
@@ -1177,6 +1238,10 @@ private fun WalkInForm(
             { m -> FormField("Parent's NIN", parentNin, { parentNin = it }, null, m, placeholder = "CM12345678ABCD", hint = "14 characters, starting CM or CF") },
             { m -> FormField("Passport number", parentPassport, { parentPassport = it }, null, m, required = false, hint = "Only if the parent has no Ugandan national ID") },
         )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = parentIdLater, onCheckedChange = { parentIdLater = it })
+            Text("ID to follow (the parent has no NIN or passport yet)", fontSize = 13.sp, color = Brand.Navy900)
+        }
         FieldPair(
             compact,
             { m -> FormField("Phone", phone, { phone = it }, null, m, placeholder = "07XX XXX XXX", keyboardType = KeyboardType.Phone) },
@@ -1442,8 +1507,117 @@ private fun ChipRow(content: @Composable () -> Unit) {
 
 private fun noticeText(n: ParentNotice): String = when {
     n.channel == NoticeChannel.Manual -> "told by the office (call / own SMS)"
+    n.delivered && n.deliveryStatus == "Delivered" -> "${n.channel.label} delivered to ${n.to}"
     n.delivered -> "${n.channel.label} sent to ${n.to}" + if (n.simulated) " (demo)" else ""
+    n.deliveryStatus == "Failed" -> "${n.channel.label} to ${n.to} ${n.error?.replaceFirstChar { it.lowercase() } ?: "not delivered"}"
     else -> "${n.channel.label} to ${n.to} failed: ${n.error ?: "unknown error"}"
+}
+
+/**
+ * The parent's name, phone and ID. The ID is shown only in part; the Director of Studies can show it in full for a
+ * minute (each look is written in the application's history).
+ */
+@Composable
+private fun ParentLine(app: Application, isAdmin: Boolean, revealId: (suspend () -> ug.bweranyangi.shared.model.ParentIdView)?) {
+    val scope = rememberCoroutineScope()
+    var full by remember(app.id) { mutableStateOf<String?>(null) }
+    var problem by remember(app.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(full) { if (full != null) { delay(60_000); full = null } }
+    val id = full ?: app.guardian.idText
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("${app.guardian.fullName}, ${app.guardian.phone}" + (id.takeIf { it.isNotEmpty() }?.let { ", $it" } ?: ""), color = Brand.Muted, fontSize = 12.sp)
+        if (isAdmin && revealId != null && app.guardian.idHidden && full == null) {
+            Text(
+                "Show ID", color = Brand.Navy900, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable {
+                    scope.launch {
+                        problem = null
+                        runCatching { revealId() }
+                            .onSuccess { v -> full = v.nin?.let { "NIN $it" } ?: v.passport?.let { "Passport $it" } }
+                            .onFailure { problem = friendlyError(it) }
+                    }
+                },
+            )
+        }
+    }
+    problem?.let { Text(it, color = Brand.Err, fontSize = 12.sp) }
+}
+
+/** Every admission letter of the class in one PDF, for printing */
+@Composable
+private fun AdmissionLettersCard(api: BwerasApi, platform: PortalPlatform, group: ApplicantGroup, apps: List<Application>, onError: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val withPlace = apps.count { it.placeConfirmed && it.released == null }
+    Card(padding = 14) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Admission letters", fontWeight = FontWeight.Bold, color = Brand.Navy900, fontSize = 16.sp)
+                Text(
+                    "Printed for learners whose commitment fee is recorded ($withPlace in ${group.entryClass.label}), with the fees structure and the requirements list. " +
+                        "Each letter has a QR code anyone can scan to check it is genuine.",
+                    color = Brand.Muted, fontSize = 12.sp,
+                )
+            }
+            ActionButton(if (busy) "Opening…" else "All ${group.entryClass.label} letters (PDF)", null, enabled = !busy && withPlace > 0) {
+                busy = true
+                scope.launch {
+                    try {
+                        val url = api.lettersUrl(api.printLink(), group)
+                        if (platform.isDesktopApp) {
+                            val pdf = api.download(url)
+                            val pages = withContext(Dispatchers.Default) { platform.renderPdfPages(pdf) }
+                            if (pages.isNullOrEmpty()) platform.openInNewTab(url)
+                            else AppSignals.printPreview = PrintPreview(title = "Admission letters - ${group.entryClass.label}", fileName = "Admission letters ${group.entryClass.label}.pdf", pdf = pdf, pages = pages)
+                        } else platform.openInNewTab(url)
+                    } catch (e: Throwable) { onError(friendlyError(e)) } finally { busy = false }
+                }
+            }
+        }
+    }
+}
+
+/** The parent chose "ID to follow": the office types the NIN (or passport number) in when it is brought to the school */
+@Composable
+private fun ParentIdRow(app: Application, busy: Boolean, onSave: (String, String) -> Unit) {
+    if (!app.guardian.idPending) return
+    var nin by remember(app.id) { mutableStateOf("") }
+    var passport by remember(app.id) { mutableStateOf("") }
+    val problem = ug.bweranyangi.shared.validation.ApplicationValidator.parentIdError(nin, passport)
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Brand.Gold50).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("Parent's ID to follow", color = Brand.Navy900, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        Text(
+            "${app.guardian.fullName} has no NIN or passport on this application yet. Ask for the ID before or on reporting day and record it here.",
+            color = Brand.Navy900, fontSize = 12.sp,
+        )
+        FormField("Parent's NIN", nin, { nin = it }, null, required = false, placeholder = "CM12345678ABCD", hint = "14 characters, starting CM or CF")
+        FormField("Or passport number", passport, { passport = it }, null, required = false, hint = "Only if the parent has no Ugandan national ID")
+        if ((nin.isNotBlank() || passport.isNotBlank()) && problem != null) Text(problem.second, color = Brand.Err, fontSize = 12.sp)
+        Button(onClick = { onSave(nin, passport) }, enabled = !busy && problem == null) { Text("Record the ID") }
+    }
+}
+
+/** S.5: she says she is in S.4 at Bweranyangi now. Confirmed by the students register (full platform) or by the office */
+@Composable
+private fun ReturningRow(app: Application, busy: Boolean, onSet: (Boolean) -> Unit) {
+    val r = app.returning ?: return
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (r.verified) Brand.OkBg else Brand.Gold50).padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("In S.4 at Bweranyangi now, admission number ${r.admissionNumber}", color = Brand.Navy900, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text(
+                if (r.verified) "Confirmed" + (r.verifiedBy?.let { " by $it" } ?: "") else "Not yet confirmed: check her admission number against the S.4 register",
+                color = if (r.verified) Brand.Ok else Brand.Navy900, fontSize = 12.sp,
+            )
+        }
+        if (r.verified) TextButton(onClick = { onSet(false) }, enabled = !busy) { Text("Clear") }
+        else Button(onClick = { onSet(true) }, enabled = !busy) { Text("Confirm") }
+    }
 }
 
 /** Telling the parent the outcome (admitted / waiting list / not admitted): SMS + email if set up, otherwise the office */
@@ -1469,7 +1643,7 @@ private fun ParentSection(app: Application, busy: Boolean, settings: AdmissionSe
         if (!told) {
             Text(
                 when (kind) {
-                    NoticeKind.Admission -> "Not yet told to pay the commitment fee and collect the admission form."
+                    NoticeKind.Admission -> "Not yet told to pay the commitment fee and collect the admission letter."
                     NoticeKind.Waitlisted -> "Not yet told that she is on the waiting list."
                     else -> "Not yet told that she was not admitted."
                 },
@@ -1545,6 +1719,7 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
     var reminderDays by remember(s) { mutableStateOf(s.reminderDaysBefore.toString()) }
     var remindOnDay by remember(s) { mutableStateOf(s.remindOnDueDay) }
     var autoOffer by remember(s) { mutableStateOf(s.autoOfferWaitlist) }
+    var returningFirst by remember(s) { mutableStateOf(s.returningFirst) }
     var notifyOnFee by remember(s) { mutableStateOf(s.notifyOnFee) }
     var reportingDates by remember(s) { mutableStateOf(EntryClass.entries.associate { it.label to s.reportingDates[it.label].orEmpty() }) }
     var reportingTime by remember(s) { mutableStateOf(s.reportingTime) }
@@ -1584,7 +1759,7 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
             { m -> FormField("Account number", accountNumber, { accountNumber = it }, null, m) },
         )
         FormField("Payment instructions", instructions, { instructions = it }, null, required = false, singleLine = false)
-        FormField("Collecting the admission form", collection, { collection = it }, null, required = false, singleLine = false, hint = "Where and when parents bring the bank receipt to collect the admission form")
+        FormField("Collecting the admission letter", collection, { collection = it }, null, required = false, singleLine = false, hint = "Where and when parents bring the bank receipt to collect the admission letter")
         Text("Closing date and places", fontWeight = FontWeight.Bold, color = Brand.Navy900, fontSize = 15.sp)
         Text(
             "S.1 and S.5 applications after the closing date are still received, but marked LATE and the parent is told so. " +
@@ -1646,6 +1821,10 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
             Checkbox(checked = autoOffer, onCheckedChange = { autoOffer = it })
             Text("When a place is released, admit the next learner on the waiting list automatically", fontSize = 13.sp, color = Brand.Navy900)
         }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = returningFirst, onCheckedChange = { returningFirst = it })
+            Text("S.5: girls in S.4 at Bweranyangi now come first on the waiting list and in lists sorted by results", fontSize = 13.sp, color = Brand.Navy900)
+        }
 
         Text("Reporting day", fontWeight = FontWeight.Bold, color = Brand.Navy900, fontSize = 15.sp)
         Text("Parents see this on the tracking page and in the message that confirms the place.", color = Brand.Navy900, fontSize = 13.sp)
@@ -1685,7 +1864,7 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
                                         closingDate = closing.trim(),
                                         places = places.mapValues { (_, v) -> v.toIntOrNull() ?: 0 }.filterValues { it > 0 },
                                         reminderDaysBefore = (reminderDays.toIntOrNull() ?: 3).coerceIn(0, 30),
-                                        remindOnDueDay = remindOnDay, autoOfferWaitlist = autoOffer, notifyOnFee = notifyOnFee,
+                                        remindOnDueDay = remindOnDay, autoOfferWaitlist = autoOffer, notifyOnFee = notifyOnFee, returningFirst = returningFirst,
                                         reportingDates = reportingDates.mapValues { (_, v) -> v.trim() }.filterValues { it.isNotEmpty() },
                                         reportingTime = reportingTime.trim().ifEmpty { "8:00 am to 5:00 pm" },
                                         whatToBring = whatToBring.trim(), interviewPlace = interviewPlace.trim().ifEmpty { "Admissions Office" },
