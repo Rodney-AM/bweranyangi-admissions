@@ -152,6 +152,14 @@ class BwerasApi(
             setBody(ug.bweranyangi.shared.model.ReturningRequest(verified))
         }.orThrow().body()
 
+    /** Records the parent's NIN or passport number on an application marked "ID to follow" */
+    suspend fun setParentId(id: String, nin: String, passport: String): Application =
+        client.post("$api/applications/$id/parent-id") {
+            auth()
+            contentType(ContentType.Application.Json)
+            setBody(ug.bweranyangi.shared.model.ParentIdRequest(nin, passport))
+        }.orThrow().body()
+
     /** Places every admitted learner of the group who has no stream or house yet */
     suspend fun allocateMissing(group: ApplicantGroup): AllocateResult =
         client.post("$api/applications/allocate") {

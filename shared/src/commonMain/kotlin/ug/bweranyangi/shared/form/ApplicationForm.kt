@@ -36,6 +36,8 @@ object ApplicationForm {
         const val G_EMAIL = "guardian.email"
         const val G_NIN = "guardian.nin"
         const val G_PASSPORT = "guardian.passport"
+        /** "on" when the parent will bring the ID later (no NIN or passport yet) */
+        const val G_ID_TO_FOLLOW = "guardian.idToFollow"
         const val G_DISTRICT = "guardian.district"
         const val G_ADDRESS = "guardian.address"
 
@@ -138,6 +140,7 @@ object ApplicationForm {
                 address = s(Keys.G_ADDRESS),
                 nin = ApplicationValidator.normaliseNin(s(Keys.G_NIN)).ifEmpty { null },
                 passport = ApplicationValidator.normaliseNin(s(Keys.G_PASSPORT)).ifEmpty { null },
+                idToFollow = s(Keys.G_ID_TO_FOLLOW) == "on",
             ),
             // Full boarding school: every learner is a boarder
             residence = Residence.Boarding,

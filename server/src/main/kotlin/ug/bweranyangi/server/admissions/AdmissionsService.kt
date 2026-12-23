@@ -87,6 +87,18 @@ class AdmissionsService(
      */
     var returningCheck: ((Application) -> Boolean)? = null
 
+    /** The office records the parent's NIN (or passport number) once it is brought in, e.g. for "ID to follow" */
+    fun setParentId(id: String, nin: String, passport: String, by: UserProfile): Application? {
+        val app = repo.find(id) ?: return null
+        val v = ug.bweranyangi.shared.validation.ApplicationValidator
+        val n = v.normaliseNin(nin)
+        val p = v.normaliseNin(passport)
+        v.parentIdError(n, p)?.let { (_, message) -> throw BadRequestException(message) }
+        log.info("{} recorded the parent's ID on {}", by.username, app.id)
+        val g = app.guardian.copy(nin = n.ifEmpty { null }, passport = if (n.isEmpty()) p else null)
+        return repo.save(app.copy(guardian = g, updatedAt = now()), history = true)
+    }
+
     /** The office confirms (or clears) that an S.5 applicant is in S.4 at Bweranyangi now */
     fun setReturningVerified(id: String, verified: Boolean, by: UserProfile): Application? {
         val app = repo.find(id) ?: return null
@@ -537,8 +549,8 @@ class AdmissionsService(
         val phone = ug.bweranyangi.shared.validation.ApplicationValidator.normalisePhone(r.phone)
         if (!Regex("""\+256\d{9}""").matches(phone)) e += "a Ugandan phone number"
         if (r.district.isBlank()) e += "district"
-        if (ug.bweranyangi.shared.validation.ApplicationValidator.parentIdError(r.guardianNin, r.guardianPassport) != null) {
-            e += "the parent's NIN (14 characters starting CM or CF) or, if they have none, a passport number"
+        if (ug.bweranyangi.shared.validation.ApplicationValidator.parentIdError(r.guardianNin, r.guardianPassport, r.guardianIdToFollow) != null) {
+            e += "the parent's NIN (14 characters starting CM or CF) or, if they have none, a passport number (or tick \"ID to follow\")"
         }
         if (r.previousSchool.isBlank()) e += "former school"
         if (r.email.isNotBlank() && !r.email.contains('@')) e += "a valid email (or leave it blank)"
@@ -555,6 +567,7 @@ class AdmissionsService(
                 email = r.email.trim().takeIf { it.isNotEmpty() }, district = r.district.trim(), address = r.address.trim(),
                 nin = ug.bweranyangi.shared.validation.ApplicationValidator.normaliseNin(r.guardianNin).ifEmpty { null },
                 passport = ug.bweranyangi.shared.validation.ApplicationValidator.normaliseNin(r.guardianPassport).ifEmpty { null },
+                idToFollow = r.guardianIdToFollow,
             ),
             residence = ug.bweranyangi.shared.model.Residence.Boarding, // full boarding school
             status = ApplicationStatus.UnderReview,

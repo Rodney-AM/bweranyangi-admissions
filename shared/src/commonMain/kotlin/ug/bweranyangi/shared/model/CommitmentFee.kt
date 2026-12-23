@@ -204,6 +204,10 @@ data class PlacementRequest(val stream: String?, val house: String?, val room: S
 @Serializable
 data class ReturningRequest(val verified: Boolean)
 
+/** The office records the parent's ID once it is brought in (for applications marked "ID to follow") */
+@Serializable
+data class ParentIdRequest(val nin: String = "", val passport: String = "")
+
 /** Short-lived link key for printable lists (so the session token never appears in a URL) */
 @Serializable
 data class PrintLink(val token: String, val validMinutes: Int)

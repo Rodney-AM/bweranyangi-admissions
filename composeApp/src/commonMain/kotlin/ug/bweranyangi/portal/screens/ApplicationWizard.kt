@@ -237,6 +237,17 @@ fun ApplicationWizard(
                     { FormField("Parent's National ID number (NIN)", v(Keys.G_NIN), { x -> set(Keys.G_NIN, x) }, errors[Keys.G_NIN], it, placeholder = "CM12345678ABCD", hint = "14 characters on the national ID, starting CM or CF") },
                     { FormField("Passport number", v(Keys.G_PASSPORT), { x -> set(Keys.G_PASSPORT, x) }, errors[Keys.G_PASSPORT], it, required = false, hint = "Only if the parent has no Ugandan national ID") },
                 )
+                val idLater = v(Keys.G_ID_TO_FOLLOW) == "on"
+                Row(
+                    Modifier.fillMaxWidth().clickable { set(Keys.G_ID_TO_FOLLOW, if (idLater) "" else "on"); errors.remove(Keys.G_NIN) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(idLater, { set(Keys.G_ID_TO_FOLLOW, if (it) "on" else ""); errors.remove(Keys.G_NIN) }, colors = CheckboxDefaults.colors(checkedColor = Brand.Crimson))
+                    Text(
+                        "ID to follow: the parent has no NIN or passport yet and will bring an ID to the school by reporting day",
+                        fontSize = 13.sp, color = Brand.Navy900,
+                    )
+                }
                 FieldPair(
                     compact,
                     { FormField("Phone number", v(Keys.G_PHONE), { x -> set(Keys.G_PHONE, x) }, errors[Keys.G_PHONE], it, placeholder = "0772 123456", keyboardType = KeyboardType.Phone) },
