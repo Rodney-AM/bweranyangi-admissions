@@ -40,11 +40,11 @@ class ParentNotifier(
             by = null,
         )
 
-    suspend fun admitted(app: Application, settings: AdmissionSettings, trackUrl: String, by: String?): List<ParentNotice> =
+    suspend fun admitted(app: Application, settings: AdmissionSettings, trackUrl: String, by: String?, letterUrl: String? = null): List<ParentNotice> =
         send(
             app, NoticeKind.Admission,
             smsText = ParentMessages.admission(app, settings, trackUrl),
-            message = ParentMessages.admissionEmail(app, settings, trackUrl),
+            message = ParentMessages.admissionEmail(app, settings, trackUrl, letterUrl),
             by = by,
         )
 

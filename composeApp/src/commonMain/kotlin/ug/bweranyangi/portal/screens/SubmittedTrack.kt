@@ -145,6 +145,14 @@ fun TrackScreen(initialReference: String, api: BwerasApi, compact: Boolean) {
                 },
                 color = Brand.Navy900, fontSize = 14.sp,
             )
+            r.letterUrl?.let { url ->
+                val uri = androidx.compose.ui.platform.LocalUriHandler.current
+                Button(
+                    onClick = { runCatching { uri.openUri(url) } },
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.Fill, contentColor = Color.White),
+                ) { Text("Download the admission letter (PDF)") }
+                Text("Print it and bring it on reporting day. Its QR code lets the school check it is genuine.", color = Brand.Muted, fontSize = 13.sp)
+            }
             if (r.placeReleased) {
                 Notice("The place offered earlier has been released, as the commitment fee was not received in time or the place was given up. Please call ${School.PHONE} if you have any questions.", Brand.ErrBg, Brand.Err)
             }

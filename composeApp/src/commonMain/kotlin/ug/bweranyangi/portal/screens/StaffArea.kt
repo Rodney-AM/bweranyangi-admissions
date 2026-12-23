@@ -224,6 +224,26 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
             }
         }
     }
+    /** The learner's admission letter (PDF): office app preview, or a new browser tab with a 30-minute link key */
+    fun openLetter(app: Application) {
+        error = null
+        scope.launch {
+            try {
+                val url = api.letterUrl(api.printLink(), app.id)
+                if (platform.isDesktopApp) {
+                    val pdf = api.download(url)
+                    val pages = withContext(Dispatchers.Default) { platform.renderPdfPages(pdf) }
+                    if (pages.isNullOrEmpty()) platform.openInNewTab(url)
+                    else AppSignals.printPreview = PrintPreview(title = "Admission letter - ${app.learner.fullName}", fileName = "Admission letter - ${app.learner.fullName}.pdf", pdf = pdf, pages = pages)
+                } else {
+                    platform.openInNewTab(url)
+                }
+            } catch (e: Throwable) {
+                error = "Could not open the admission letter. ${friendlyError(e)}"
+            }
+        }
+    }
+
     // Ctrl+F: cursor into the search box
     LaunchedEffect(AppSignals.focusSearch) {
         if (AppSignals.focusSearch) {
@@ -445,6 +465,8 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
                 }) { api.notifyParent(app.id, send) }
             },
             onViewDocument = { viewDocument(app) },
+            onLetter = { openLetter(app) },
+            revealId = { api.revealParentId(app.id) },
             duplicates = duplicates[app.id].orEmpty(),
             followUp = {
                 val b = busyId == app.id
@@ -628,7 +650,10 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
             }
         }
         // ------------------------------------------------------------ Lists & printing
-        2 -> ListsCard(api, platform, printLink, group, sv?.settings, streamsInUse, compact)
+        2 -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            AdmissionLettersCard(api, platform, group, apps, onError = { error = it })
+            ListsCard(api, platform, printLink, group, sv?.settings, streamsInUse, compact)
+        }
         // ------------------------------------------------------------ Reporting day
         3 -> ReportingDayTab(
             api, platform, group, apps, sv?.settings?.reportingFor(group.entryClass)?.date.orEmpty(),
@@ -762,6 +787,8 @@ private fun ApplicationRow(
     onFee: (FeeReceiptRequest) -> Unit,
     onNotify: (send: Boolean) -> Unit,
     onViewDocument: () -> Unit,
+    onLetter: () -> Unit = {},
+    revealId: (suspend () -> ug.bweranyangi.shared.model.ParentIdView)? = null,
     duplicates: List<DuplicateHint> = emptyList(),
     followUp: @Composable () -> Unit = {},
 ) {
@@ -771,7 +798,7 @@ private fun ApplicationRow(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(app.learner.fullName, fontWeight = FontWeight.SemiBold, color = Brand.Navy900, fontSize = 16.sp)
                 Text("${app.entryClass.label}, ${app.guardian.district}", color = Brand.Muted, fontSize = 12.sp)
-                Text("${app.guardian.fullName}, ${app.guardian.phone}" + (app.guardian.idText.takeIf { it.isNotEmpty() }?.let { ", $it" } ?: ""), color = Brand.Muted, fontSize = 12.sp)
+                ParentLine(app, isAdmin, revealId)
                 val detail = when {
                     app.ple != null -> "PLE ${app.ple!!.indexNumber}, ${app.ple!!.primarySchool}"
                     app.uce != null -> "UCE ${app.uce!!.indexNumber}, ${app.uce!!.previousSchool}, ${app.aLevel?.combinationCode ?: ""}" +
@@ -817,6 +844,12 @@ private fun ApplicationRow(
             }
         }
 
+        if (app.status == ApplicationStatus.Admitted && app.released == null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActionButton("Admission letter", null) { onLetter() }
+                app.letter?.let { Text("Letter code ${ug.bweranyangi.shared.model.LetterCodes.pretty(it.code)}", color = Brand.Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace) }
+            }
+        }
         if (app.status == ApplicationStatus.Admitted) {
             HorizontalDivider(color = Brand.Navy100)
             PlacementSection(app, busy, settings?.settings, streamsInUse, compact, onPlace)
@@ -1468,6 +1501,70 @@ private fun noticeText(n: ParentNotice): String = when {
     n.delivered -> "${n.channel.label} sent to ${n.to}" + if (n.simulated) " (demo)" else ""
     n.deliveryStatus == "Failed" -> "${n.channel.label} to ${n.to} ${n.error?.replaceFirstChar { it.lowercase() } ?: "not delivered"}"
     else -> "${n.channel.label} to ${n.to} failed: ${n.error ?: "unknown error"}"
+}
+
+/**
+ * The parent's name, phone and ID. The ID is shown only in part; the Director of Studies can show it in full for a
+ * minute (each look is written in the application's history).
+ */
+@Composable
+private fun ParentLine(app: Application, isAdmin: Boolean, revealId: (suspend () -> ug.bweranyangi.shared.model.ParentIdView)?) {
+    val scope = rememberCoroutineScope()
+    var full by remember(app.id) { mutableStateOf<String?>(null) }
+    var problem by remember(app.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(full) { if (full != null) { delay(60_000); full = null } }
+    val id = full ?: app.guardian.idText
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("${app.guardian.fullName}, ${app.guardian.phone}" + (id.takeIf { it.isNotEmpty() }?.let { ", $it" } ?: ""), color = Brand.Muted, fontSize = 12.sp)
+        if (isAdmin && revealId != null && app.guardian.idHidden && full == null) {
+            Text(
+                "Show ID", color = Brand.Navy900, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable {
+                    scope.launch {
+                        problem = null
+                        runCatching { revealId() }
+                            .onSuccess { v -> full = v.nin?.let { "NIN $it" } ?: v.passport?.let { "Passport $it" } }
+                            .onFailure { problem = friendlyError(it) }
+                    }
+                },
+            )
+        }
+    }
+    problem?.let { Text(it, color = Brand.Err, fontSize = 12.sp) }
+}
+
+/** Every admission letter of the class in one PDF, for printing */
+@Composable
+private fun AdmissionLettersCard(api: BwerasApi, platform: PortalPlatform, group: ApplicantGroup, apps: List<Application>, onError: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val withPlace = apps.count { it.status == ApplicationStatus.Admitted && it.released == null }
+    Card(padding = 14) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Admission letters", fontWeight = FontWeight.Bold, color = Brand.Navy900, fontSize = 16.sp)
+                Text(
+                    "Made automatically for every admitted learner ($withPlace in ${group.entryClass.label}). Each letter has a QR code anyone can scan to check it is genuine. " +
+                        "Parents can also download theirs from the admission email and the tracking page.",
+                    color = Brand.Muted, fontSize = 12.sp,
+                )
+            }
+            ActionButton(if (busy) "Opening…" else "All ${group.entryClass.label} letters (PDF)", null, enabled = !busy && withPlace > 0) {
+                busy = true
+                scope.launch {
+                    try {
+                        val url = api.lettersUrl(api.printLink(), group)
+                        if (platform.isDesktopApp) {
+                            val pdf = api.download(url)
+                            val pages = withContext(Dispatchers.Default) { platform.renderPdfPages(pdf) }
+                            if (pages.isNullOrEmpty()) platform.openInNewTab(url)
+                            else AppSignals.printPreview = PrintPreview(title = "Admission letters - ${group.entryClass.label}", fileName = "Admission letters ${group.entryClass.label}.pdf", pdf = pdf, pages = pages)
+                        } else platform.openInNewTab(url)
+                    } catch (e: Throwable) { onError(friendlyError(e)) } finally { busy = false }
+                }
+            }
+        }
+    }
 }
 
 /** The parent chose "ID to follow": the office types the NIN (or passport number) in when it is brought to the school */

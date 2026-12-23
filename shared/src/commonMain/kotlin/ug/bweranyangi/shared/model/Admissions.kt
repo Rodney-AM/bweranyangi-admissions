@@ -98,6 +98,8 @@ data class Guardian(
      * (at the latest on reporting day). The office records it with "Record the parent's ID".
      */
     val idToFollow: Boolean = false,
+    /** Set on what staff screens receive: the NIN / passport above are shown only in part (see [ParentIds]) */
+    val idHidden: Boolean = false,
 ) {
     /** True while the parent's ID is still to come: they chose "ID to follow" and nothing has been recorded */
     val idPending: Boolean
@@ -210,6 +212,8 @@ data class Application(
     val reportedBy: String? = null,
     /** Set when an admitted learner's place was given up (fee not paid, parent withdrew) */
     val released: ReleasedPlace? = null,
+    /** The admission letter: made automatically on admission, checked by its code / QR code */
+    val letter: AdmissionLetter? = null,
     val createdAt: String,
     val updatedAt: String,
 ) {
@@ -267,3 +271,46 @@ data class ApplicationStats(
 
 @Serializable
 data class ApiError(val message: String)
+
+/**
+ * The admission letter of an admitted learner. [code] is printed on the letter and in its QR code; anyone can check
+ * it at /verify. It is long and random, so letters cannot be guessed or made up.
+ */
+@Serializable
+data class AdmissionLetter(
+    /** e.g. K7Q4-9MXT-2P (no 0/O or 1/I to mix up) */
+    val code: String,
+    /** When the letter was first made (ISO time) */
+    val issuedAt: String,
+)
+
+/** Parents' ID numbers on staff screens: only the start and the end are shown */
+object ParentIds {
+    private const val DOT = '•'
+
+    /** CM85012345ABCD -> CM••••••••ABCD; A00123456 -> A•••••456 */
+    fun mask(value: String?): String? {
+        val v = value?.trim()?.takeIf { it.isNotEmpty() } ?: return value
+        if (DOT in v) return v
+        return if (v.length >= 10) v.take(2) + DOT.toString().repeat(v.length - 6) + v.takeLast(4)
+        else v.take(1) + DOT.toString().repeat((v.length - 4).coerceAtLeast(1)) + v.takeLast(3)
+    }
+
+    fun isMasked(value: String?): Boolean = value?.contains(DOT) == true
+
+    /** The application as staff screens receive it: parent's ID shown in part */
+    fun masked(app: Application): Application =
+        if (app.guardian.nin.isNullOrBlank() && app.guardian.passport.isNullOrBlank()) app
+        else app.copy(guardian = app.guardian.copy(nin = mask(app.guardian.nin), passport = mask(app.guardian.passport), idHidden = true))
+}
+
+/** Letter codes are typed without dashes or spaces too, and in small letters */
+object LetterCodes {
+    const val ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+    /** The bare code: capitals and numbers only (accepts a whole /verify/... address from a scanner too) */
+    fun normalise(raw: String): String = raw.trim().substringAfterLast('/').substringBefore('?').uppercase().filter { it in ALPHABET }
+
+    /** K7Q49MXT2P -> K7Q4-9MXT-2P */
+    fun pretty(code: String): String = normalise(code).chunked(4).joinToString("-")
+}

@@ -37,4 +37,6 @@ data class TrackResponse(
     val interview: InterviewNotice? = null,
     /** True when an admitted learner's place was later released */
     val placeReleased: Boolean = false,
+    /** Once admitted (place not released): where the parent downloads the admission letter (PDF) */
+    val letterUrl: String? = null,
 )

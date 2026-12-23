@@ -108,4 +108,21 @@ class ValidatorTest {
         assertTrue(form.build(EntryClass.S1, mapOf(ug.bweranyangi.shared.form.ApplicationForm.Keys.G_ID_TO_FOLLOW to "on")).guardian.idToFollow)
         assertFalse(form.build(EntryClass.S1, emptyMap()).guardian.idToFollow)
     }
+
+    @Test
+    fun parentIdsAreShownInPart() {
+        assertEquals("CM••••••••ABCD", ug.bweranyangi.shared.model.ParentIds.mask("CM85012345ABCD"))
+        assertEquals("A•••••456", ug.bweranyangi.shared.model.ParentIds.mask("A00123456"))
+        assertEquals("P••••456", ug.bweranyangi.shared.model.ParentIds.mask("PC123456"))
+        assertEquals(null, ug.bweranyangi.shared.model.ParentIds.mask(null))
+        assertEquals("CM••••••••ABCD", ug.bweranyangi.shared.model.ParentIds.mask("CM••••••••ABCD"))   // never masked twice
+    }
+
+    @Test
+    fun letterCodesAreReadHoweverTheyAreTyped() {
+        val c = ug.bweranyangi.shared.model.LetterCodes
+        assertEquals("K7Q49MXT2P", c.normalise(" k7q4-9mxt-2p "))
+        assertEquals("K7Q49MXT2P", c.normalise("https://bweranyangigirls.sc.ug/verify/K7Q49MXT2P"))
+        assertEquals("K7Q4-9MXT-2P", c.pretty("k7q49mxt2p"))
+    }
 }

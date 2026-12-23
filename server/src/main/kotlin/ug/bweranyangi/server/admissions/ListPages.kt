@@ -17,6 +17,7 @@ import ug.bweranyangi.shared.account.UserProfile
 import ug.bweranyangi.shared.model.Uce
 import ug.bweranyangi.shared.model.AdmissionSettings
 import ug.bweranyangi.shared.model.Application
+import ug.bweranyangi.shared.model.ParentIds
 import ug.bweranyangi.shared.model.ListColumn
 import ug.bweranyangi.shared.model.ListOnly
 import ug.bweranyangi.shared.model.ListFormat
@@ -52,6 +53,12 @@ object PrintTokens {
         mac.init(javax.crypto.spec.SecretKeySpec(key, "HmacSHA256"))
         return Base64.getUrlEncoder().withoutPadding().encodeToString(mac.doFinal(text.toByteArray()))
     }
+
+    /** The key in a parent's admission letter link: it does not expire, and only this server can make it */
+    fun letterKey(id: String, code: String): String = sign("letter.$id.$code").take(24)
+
+    fun isLetterKey(id: String, code: String, key: String?): Boolean =
+        key != null && java.security.MessageDigest.isEqual(letterKey(id, code).toByteArray(), key.toByteArray())
 
     fun issue(user: UserProfile): String {
         val body = "${user.id}.${System.currentTimeMillis() + VALID_MINUTES * 60_000L}"
@@ -207,7 +214,7 @@ object ListBuilder {
         ListColumn.Relationship -> a.guardian.relationship
         ListColumn.Phone -> a.guardian.phone
         ListColumn.AltPhone -> a.guardian.altPhone.orEmpty()
-        ListColumn.ParentNin -> a.guardian.idText
+        ListColumn.ParentNin -> ParentIds.masked(a).guardian.idText // shown in part, like staff screens
         ListColumn.Email -> a.guardian.email.orEmpty()
         ListColumn.District -> a.guardian.district
         ListColumn.Fee -> if (a.placeConfirmed) "Paid" else "Awaiting"

@@ -26,7 +26,7 @@ enum class ListColumn(val key: String, val label: String, val width: Int, val de
     Relationship("relation", "Relationship", 10),
     Phone("phone", "Phone", 15, true),
     AltPhone("phone2", "Other phone", 15),
-    ParentNin("pnin", "Parent NIN / passport", 18),
+    ParentNin("pnin", "Parent NIN / passport (part)", 18),
     Email("email", "Email", 22),
     District("district", "District", 12),
     Fee("fee", "Commitment fee", 12),

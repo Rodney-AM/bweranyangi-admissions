@@ -87,6 +87,39 @@ class AdmissionsService(
      */
     var returningCheck: ((Application) -> Boolean)? = null
 
+    // ------------------------------------------------------------------ admission letters
+
+    /** The learner's letter code, made now for learners admitted before letters existed. Null when no letter can be given */
+    fun ensureLetter(id: String): Application? {
+        val app = repo.find(id) ?: return null
+        if (!AdmissionLetters.canIssue(app)) return null
+        if (app.letter != null) return app
+        return repo.save(app.copy(letter = ug.bweranyangi.shared.model.AdmissionLetter(AdmissionLetters.newCode(), now())), history = true)
+    }
+
+    /** The application whose admission letter has this code (typed in any form, or a scanned /verify/... address) */
+    fun findByLetter(raw: String): Application? {
+        val code = ug.bweranyangi.shared.model.LetterCodes.normalise(raw)
+        if (code.length != 10) return null
+        return repo.list(EntryClass.entries).firstOrNull { it.letter?.code == code }
+    }
+
+    /** One learner's admission letter (PDF), or null when she has no place */
+    fun letterPdf(id: String): ByteArray? {
+        val app = ensureLetter(id) ?: return null
+        return AdmissionLetters.pdf(listOf(app), settings(), config.publicUrl, ListBuilder.logo)
+    }
+
+    /** Every admission letter of a class in one PDF (admitted, place not released), in admission number order */
+    fun lettersPdf(cls: EntryClass): ByteArray {
+        val apps = repo.list(listOf(cls)).filter(AdmissionLetters::canIssue).sortedBy { it.admissionNumber }.mapNotNull { ensureLetter(it.id) }
+        return AdmissionLetters.pdf(apps, settings(), config.publicUrl, ListBuilder.logo)
+    }
+
+    /** The parent's download address, once admitted */
+    fun parentLetterUrl(app: Application): String? =
+        if (AdmissionLetters.canIssue(app)) ensureLetter(app.id)?.let { AdmissionLetters.parentUrl(config.publicUrl, it) } else null
+
     /** The office records the parent's NIN (or passport number) once it is brought in, e.g. for "ID to follow" */
     fun setParentId(id: String, nin: String, passport: String, by: UserProfile): Application? {
         val app = repo.find(id) ?: return null
@@ -355,6 +388,8 @@ class AdmissionsService(
                 status = status, admissionNumber = admissionNumber, reviewNote = note ?: app.reviewNote, commitmentFee = fee,
                 stream = if (admitted) app.stream else null, house = if (admitted) app.house else null,
                 room = if (admitted) app.room else null,
+                // The admission letter's code: made once on the first admission and kept (also after re-admission)
+                letter = if (admitted) app.letter ?: ug.bweranyangi.shared.model.AdmissionLetter(AdmissionLetters.newCode(), now()) else app.letter,
                 updatedAt = now(),
             ),
         )
@@ -665,6 +700,25 @@ class AdmissionsService(
     /** The change history of an application, or of the settings ([ChangeHistory.SETTINGS]), newest first */
     fun history(subject: String): List<ug.bweranyangi.shared.model.HistoryEntry> = ChangeHistory.list(db, subject)
 
+    /**
+     * The parent's full ID number, for the Director of Studies only. Every look is written in the application's
+     * history (who and when), so it can be checked later.
+     */
+    fun revealParentId(id: String, by: UserProfile): ug.bweranyangi.shared.model.ParentIdView? {
+        if (by.role != ug.bweranyangi.shared.account.Role.Admin) {
+            throw ForbiddenException("Only the Director of Studies can see a parent's full ID number")
+        }
+        val app = repo.find(id) ?: return null
+        val g = app.guardian
+        if (g.nin.isNullOrBlank() && g.passport.isNullOrBlank()) throw BadRequestException("This application has no parent's ID number")
+        if (ug.bweranyangi.server.common.IdVault.isEncrypted(g.nin) || ug.bweranyangi.server.common.IdVault.isEncrypted(g.passport) || (g.nin == null && g.passport == null)) {
+            throw BadRequestException("The ID number cannot be read: the server's data key (BWERAS_DATA_KEY) has changed")
+        }
+        ChangeHistory.note(db, id, by.fullName, "Parent's ID number viewed")
+        log.info("{} viewed the parent's ID number on {}", by.username, id)
+        return ug.bweranyangi.shared.model.ParentIdView(g.nin, g.passport)
+    }
+
     /** The learner whose commitment fee was already recorded with this receipt number (spaces, dashes and case ignored) */
     fun receiptUsedBy(receipt: String, except: String? = null): Application? {
         val key = receiptKey(receipt).takeIf { it.isNotEmpty() } ?: return null
@@ -698,7 +752,7 @@ class AdmissionsService(
                 throw BadRequestException("SMS and email are not set up on the server yet. Call or text the parent, then press \"Mark as told\".")
             }
             when (kind) {
-                NoticeKind.Admission -> notifier.admitted(app, settings, trackUrl, by?.fullName)
+                NoticeKind.Admission -> notifier.admitted(app, settings, trackUrl, by?.fullName, parentLetterUrl(app))
                 NoticeKind.Waitlisted -> notifier.waitlisted(app, trackUrl, by?.fullName)
                 else -> notifier.regret(app, by?.fullName)
             }.ifEmpty {

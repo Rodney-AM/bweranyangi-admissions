@@ -208,6 +208,14 @@ data class ReturningRequest(val verified: Boolean)
 @Serializable
 data class ParentIdRequest(val nin: String = "", val passport: String = "")
 
+/** Reporting day: the code on an admission letter, typed or from a QR scanner */
+@Serializable
+data class LetterLookupRequest(val code: String)
+
+/** The parent's full ID number, for the Director of Studies (each look is logged) */
+@Serializable
+data class ParentIdView(val nin: String? = null, val passport: String? = null)
+
 /** Short-lived link key for printable lists (so the session token never appears in a URL) */
 @Serializable
 data class PrintLink(val token: String, val validMinutes: Int)
@@ -419,7 +427,7 @@ object ParentMessages {
 
     fun admissionEmailSubject(app: Application) = "Offer of admission to ${cls(app)} - ${name(app)}"
 
-    fun admissionEmail(app: Application, s: AdmissionSettings, trackUrl: String): ParentEmail {
+    fun admissionEmail(app: Application, s: AdmissionSettings, trackUrl: String, letterUrl: String? = null): ParentEmail {
         val fee = app.commitmentFee
         val payment = buildList {
             add("Amount" to (fee?.takeIf { it.amountUgx > 0 }?.let { ugx(it.amountUgx) } ?: "Please ask the school office"))
@@ -439,6 +447,8 @@ object ParentMessages {
             parts = listOfNotNull(
                 EmailPart.Paragraph("Congratulations! We are pleased to inform you that ${name(app)} has been offered admission to ${cls(app)} at ${School.NAME}.", strong = true),
                 EmailPart.Details(listOfNotNull(app.admissionNumber?.let { "Admission number" to it }, "Class" to cls(app), "Reference number" to app.id)),
+                letterUrl?.let { EmailPart.Link("Download the admission letter (PDF)", it) },
+                letterUrl?.let { EmailPart.Paragraph("Print the letter and bring it on reporting day. Its QR code lets anyone check that it is genuine.") },
                 EmailPart.Heading("1. Pay the commitment fee"),
                 EmailPart.Details(payment),
                 if (s.accountNumber.isBlank()) EmailPart.Paragraph("For the bank details, please call the school office on ${School.PHONE}.") else null,

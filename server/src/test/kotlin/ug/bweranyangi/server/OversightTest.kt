@@ -33,7 +33,7 @@ class OversightTest {
     private val config = AppConfig(
         port = 0, publicUrl = "http://localhost", databaseUrl = "jdbc:h2:file:${dir.absolutePath}/test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE",
         databaseUser = "sa", databasePassword = "", dataDir = dir.absolutePath, staffToken = null, demoSetting = false,
-        smsUsername = null, smsApiKey = null, smsSenderId = null,
+        smsUsername = null, smsApiKey = null, smsSenderId = null, dataKey = "a-test-key-of-enough-length",
     )
     private val db = DatabaseFactory.init(config)
 
