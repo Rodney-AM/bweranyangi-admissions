@@ -128,6 +128,16 @@ fun Route.admissionsApi(service: AdmissionsService, followUp: FollowUpService, c
             call.pdfInline(service.lettersPdf(group.entryClass), "Admission letters ${group.entryClass.label}.pdf")
         }
 
+        /** The fees structure or requirements list of a level (?level=OLevel / ALevel), as a headed PDF */
+        get("/documents/{kind}") {
+            val allowed = call.isStaff(config, auth) || PrintTokens.user(call.request.queryParameters["t"]) != null
+            if (!allowed) return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val kind = ug.bweranyangi.shared.model.SchoolDocumentKind.entries.firstOrNull { it.slug == call.parameters["kind"] }
+                ?: return@get call.respond(HttpStatusCode.NotFound, ApiError("No such document"))
+            val level = ug.bweranyangi.shared.model.SchoolLevel.entries.firstOrNull { it.name == call.request.queryParameters["level"] } ?: ug.bweranyangi.shared.model.SchoolLevel.OLevel
+            call.pdfInline(service.schoolDocumentPdf(kind, level), "${kind.title} ${level.short}.pdf")
+        }
+
         /** Reporting day: find the learner by the code on her admission letter (typed, or a scanned QR address) */
         post("/letter-lookup") {
             call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
@@ -328,6 +338,12 @@ fun Route.admissionsApi(service: AdmissionsService, followUp: FollowUpService, c
         get {
             if (!call.isStaff(config, auth)) return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
             call.respond(settingsView(service.settings(), service, notifier, config))
+        }
+        /** The fees structure and the requirements list (Director of Studies) */
+        put("/documents") {
+            val user = call.staffUser(config, auth) ?: return@put call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<ug.bweranyangi.shared.model.SchoolDocumentsRequest>()
+            call.answer { settingsView(service.saveSchoolDocuments(body, user), service, notifier, config) }
         }
         post {
             val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))

@@ -129,31 +129,10 @@ fun Route.publicApi(service: AdmissionsService, config: AppConfig) {
                     interview = app.interview?.takeIf { !it.done && app.status != ApplicationStatus.Admitted && app.status != ApplicationStatus.Rejected }
                         ?.let { ug.bweranyangi.shared.model.InterviewNotice(it.kind, it.date, it.time, it.place, it.note) },
                     placeReleased = app.released != null,
-                    letterUrl = service.parentLetterUrl(app),
+                    letterReady = AdmissionLetters.canIssue(app),
                 ),
             )
         }
-    }
-
-    /** The parent's admission letter (PDF): the link from the admission email or the tracking page */
-    get("/letter/{file}") {
-        if (!PublicLimits.tracking.allow(call.clientIp())) {
-            return@get call.respond(HttpStatusCode.TooManyRequests, ApiError(PublicLimits.BUSY_MESSAGE))
-        }
-        val id = call.parameters["file"].orEmpty().removeSuffix(".pdf")
-        val app = service.find(id)
-        val code = app?.letter?.code
-        if (app == null || code == null || !PrintTokens.isLetterKey(id, code, call.request.queryParameters["k"])) {
-            return@get call.respond(HttpStatusCode.NotFound, ApiError("This letter link is not valid. Track the application to get a new one, or call the school."))
-        }
-        val pdf = service.letterPdf(id)
-            ?: return@get call.respond(HttpStatusCode.Gone, ApiError("There is no admission letter for this application: the place is not (or no longer) held. Please call the school."))
-        call.response.header(HttpHeaders.CacheControl, "private, no-store")
-        call.response.header(
-            HttpHeaders.ContentDisposition,
-            io.ktor.http.ContentDisposition.Inline.withParameter(io.ktor.http.ContentDisposition.Parameters.FileName, "Admission letter ${app.learner.fullName}.pdf").toString(),
-        )
-        call.respondBytes(pdf, ContentType.Application.Pdf)
     }
 
     /** Anyone checks an admission letter: the QR code opens /verify/CODE; /verify?code=... from the form */

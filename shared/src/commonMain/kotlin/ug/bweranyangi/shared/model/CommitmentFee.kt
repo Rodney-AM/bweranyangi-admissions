@@ -48,7 +48,7 @@ enum class NoticeChannel(val label: String) {
 enum class NoticeKind(val label: String) {
     /** Sent the moment the application is submitted */
     Received("Application received"),
-    /** Sent on admission: pay the commitment fee, then collect the admission form */
+    /** Sent on admission: pay the commitment fee, then collect the admission letter */
     Admission("Admission and commitment fee"),
     /** Places full for now: on the waiting list */
     Waitlisted("Waiting list"),
@@ -106,8 +106,8 @@ data class AdmissionSettings(
     val branch: String = "",
     /** Extra instructions shown on the track page, e.g. what to write on the deposit slip */
     val instructions: String = "Write the learner's name and admission number on the bank deposit slip.",
-    /** After paying: where and when to collect the admission form */
-    val collectionInstructions: String = "After paying, come to the school's Admissions Office (Monday to Friday, 8:00 am to 5:00 pm) with the bank receipt to collect the admission form.",
+    /** After paying: where and when to collect the admission letter */
+    val collectionInstructions: String = "After paying, come to the school's Admissions Office (Monday to Friday, 8:00 am to 5:00 pm) with the bank receipt to collect the admission letter.",
     /** Send the SMS and email automatically as soon as a learner is admitted */
     val autoNotify: Boolean = true,
     /** Houses (dormitories) with their rooms and beds; every learner is a boarder */
@@ -137,7 +137,7 @@ data class AdmissionSettings(
     val reportingDates: Map<String, String> = emptyMap(),
     val reportingTime: String = "8:00 am to 5:00 pm",
     /** What to bring on reporting day, one item per line */
-    val whatToBring: String = "The admission form, filled in and signed\nThe bank receipt for the commitment fee\nThe result slip or last report card\nA copy of the birth certificate\nTwo passport photographs\nThe school uniform and the items on the requirements list",
+    val whatToBring: String = "The admission form, filled in and signed\nThe result slip or last report card\nA copy of the birth certificate\nTwo passport photographs\nThe school uniform and the items on the requirements list",
     /** Interviews and placement tests for transfers */
     val interviewPlace: String = "Admissions Office",
     val interviewNote: String = "Please bring the latest report card, a pen, a pencil and a mathematical set.",
@@ -145,6 +145,9 @@ data class AdmissionSettings(
     val smsCostUgx: Long = 30,
     /** S.5: girls in S.4 at Bweranyangi now come first on the waiting list and in lists sorted by results */
     val returningFirst: Boolean = false,
+    /** The fees structure and the requirements list, printed with each admission letter (saved on their own) */
+    val fees: FeesStructure = FeesStructure(),
+    val requirements: RequirementsList = RequirementsList(),
 ) {
     /** The reporting details for a class, blank date when not set */
     fun reportingFor(cls: EntryClass): ReportingInfo = ReportingInfo(
@@ -427,7 +430,7 @@ object ParentMessages {
 
     fun admissionEmailSubject(app: Application) = "Offer of admission to ${cls(app)} - ${name(app)}"
 
-    fun admissionEmail(app: Application, s: AdmissionSettings, trackUrl: String, letterUrl: String? = null): ParentEmail {
+    fun admissionEmail(app: Application, s: AdmissionSettings, trackUrl: String): ParentEmail {
         val fee = app.commitmentFee
         val payment = buildList {
             add("Amount" to (fee?.takeIf { it.amountUgx > 0 }?.let { ugx(it.amountUgx) } ?: "Please ask the school office"))
@@ -447,16 +450,14 @@ object ParentMessages {
             parts = listOfNotNull(
                 EmailPart.Paragraph("Congratulations! We are pleased to inform you that ${name(app)} has been offered admission to ${cls(app)} at ${School.NAME}.", strong = true),
                 EmailPart.Details(listOfNotNull(app.admissionNumber?.let { "Admission number" to it }, "Class" to cls(app), "Reference number" to app.id)),
-                letterUrl?.let { EmailPart.Link("Download the admission letter (PDF)", it) },
-                letterUrl?.let { EmailPart.Paragraph("Print the letter and bring it on reporting day. Its QR code lets anyone check that it is genuine.") },
                 EmailPart.Heading("1. Pay the commitment fee"),
                 EmailPart.Details(payment),
                 if (s.accountNumber.isBlank()) EmailPart.Paragraph("For the bank details, please call the school office on ${School.PHONE}.") else null,
                 s.instructions.trim().takeIf { it.isNotEmpty() }?.let { EmailPart.Paragraph(ParentEmail.tidy(it)) },
                 EmailPart.Paragraph(Admissions.COMMITMENT_FEE_POLICY + " Online payment is not available; please pay at the bank and keep the deposit slip."),
-                EmailPart.Heading("2. Collect the admission form"),
+                EmailPart.Heading("2. Collect the admission letter"),
                 s.collectionInstructions.trim().takeIf { it.isNotEmpty() }?.let { EmailPart.Paragraph(ParentEmail.tidy(it)) },
-                EmailPart.Paragraph("Please bring the bank receipt (deposit slip). The admission form is issued only on presentation of the receipt.", strong = true),
+                EmailPart.Paragraph("Please bring the bank receipt (deposit slip). The admission letter is issued only on presentation of the receipt.", strong = true),
                 EmailPart.Note("If the commitment fee is not paid by the deadline, the place may be offered to another applicant."),
                 EmailPart.Link("Track the application", trackUrl),
             ),

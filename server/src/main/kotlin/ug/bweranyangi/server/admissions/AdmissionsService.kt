@@ -116,9 +116,31 @@ class AdmissionsService(
         return AdmissionLetters.pdf(apps, settings(), config.publicUrl, ListBuilder.logo)
     }
 
-    /** The parent's download address, once admitted */
-    fun parentLetterUrl(app: Application): String? =
-        if (AdmissionLetters.canIssue(app)) ensureLetter(app.id)?.let { AdmissionLetters.parentUrl(config.publicUrl, it) } else null
+    /** The fees structure or requirements list of a level, as a headed document */
+    fun schoolDocumentPdf(kind: ug.bweranyangi.shared.model.SchoolDocumentKind, level: ug.bweranyangi.shared.model.SchoolLevel): ByteArray =
+        AdmissionLetters.documentPdf(kind, level, settings(), ListBuilder.logo)
+
+    /** Director of Studies: the fees structure and the requirements list (saved on their own, like the houses) */
+    fun saveSchoolDocuments(r: ug.bweranyangi.shared.model.SchoolDocumentsRequest, by: UserProfile): AdmissionSettings {
+        if (by.role != Role.Admin) throw ForbiddenException("Only the Director of Studies can change the fees structure and the requirements list")
+        val f = r.fees
+        if (f.year !in 2020..2100) throw BadRequestException("Enter the year the fees are for, e.g. ${Admissions.INTAKE_YEAR}")
+        if (f.items.any { it.oLevelUgx < 0 || it.aLevelUgx < 0 || it.oLevelUgx > 50_000_000 || it.aLevelUgx > 50_000_000 }) {
+            throw BadRequestException("Fee amounts must be between 0 and UGX 50,000,000")
+        }
+        val fees = f.copy(
+            items = f.items.map { it.copy(name = it.name.trim().take(80)) }.filter { it.name.isNotEmpty() }.take(60),
+            paymentNote = f.paymentNote.trim().take(800), accounts = f.accounts.trim().take(600), notes = f.notes.trim().take(800),
+        )
+        val req = r.requirements.copy(
+            items = r.requirements.items.map { it.copy(item = it.item.trim().take(100), quantity = it.quantity.trim().take(30), group = it.group.trim().take(40)) }
+                .filter { it.item.isNotEmpty() }.take(150),
+            notes = r.requirements.notes.trim().take(800),
+        )
+        val clean = settings().copy(fees = fees, requirements = req)
+        store(clean)
+        return clean
+    }
 
     /** The office records the parent's NIN (or passport number) once it is brought in, e.g. for "ID to follow" */
     fun setParentId(id: String, nin: String, passport: String, by: UserProfile): Application? {
@@ -388,8 +410,6 @@ class AdmissionsService(
                 status = status, admissionNumber = admissionNumber, reviewNote = note ?: app.reviewNote, commitmentFee = fee,
                 stream = if (admitted) app.stream else null, house = if (admitted) app.house else null,
                 room = if (admitted) app.room else null,
-                // The admission letter's code: made once on the first admission and kept (also after re-admission)
-                letter = if (admitted) app.letter ?: ug.bweranyangi.shared.model.AdmissionLetter(AdmissionLetters.newCode(), now()) else app.letter,
                 updatedAt = now(),
             ),
         )
@@ -752,7 +772,7 @@ class AdmissionsService(
                 throw BadRequestException("SMS and email are not set up on the server yet. Call or text the parent, then press \"Mark as told\".")
             }
             when (kind) {
-                NoticeKind.Admission -> notifier.admitted(app, settings, trackUrl, by?.fullName, parentLetterUrl(app))
+                NoticeKind.Admission -> notifier.admitted(app, settings, trackUrl, by?.fullName)
                 NoticeKind.Waitlisted -> notifier.waitlisted(app, trackUrl, by?.fullName)
                 else -> notifier.regret(app, by?.fullName)
             }.ifEmpty {
@@ -844,8 +864,11 @@ class AdmissionsService(
             accountNumber = s.accountNumber.trim().take(40), branch = s.branch.trim().take(80),
             instructions = s.instructions.trim().take(400),
             collectionInstructions = s.collectionInstructions.trim().take(400),
-            // Houses and beds are saved on their own (saveDormitories), so an older settings screen cannot undo them
+            // Houses and beds, and the fees structure and requirements list, are saved on their own, so an older
+            // settings screen cannot undo them
             dormitories = settings().dormitories,
+            fees = settings().fees,
+            requirements = settings().requirements,
             streamCapacity = s.streamCapacity.mapValues { (_, v) -> v.coerceIn(10, 500) },
             places = s.places.mapValues { (_, v) -> v.coerceIn(0, 5000) },
         )

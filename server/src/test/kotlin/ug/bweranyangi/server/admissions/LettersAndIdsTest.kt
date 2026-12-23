@@ -53,43 +53,66 @@ class LettersAndIdsTest {
         ApplicationsTable.selectAll().where { ApplicationsTable.id eq id }.first()[ApplicationsTable.payload]
     }
 
-    @Test fun `an admitted learner gets a letter whose code checks out, and it stops being valid when the place is released`() = runBlocking<Unit> {
+    private fun today() = java.time.LocalDate.now().toString()
+
+    @Test fun `the letter is printed only after the commitment fee, and its code checks out`() = runBlocking<Unit> {
         repo.save(app(1))
         val admitted = service.decide("s1-2027-l1", ApplicationStatus.Admitted, null, dos, notifyParent = false)!!
-        val code = assertNotNull(admitted.letter).code
+        assertNull(admitted.letter)
+        assertNull(service.letterPdf(admitted.id))                                    // fee not paid: no letter yet
+        assertTrue(service.lettersPdf(EntryClass.S1).isNotEmpty())                    // the class PDF says there is none yet
+
+        service.recordFee(admitted.id, FeeReceiptRequest("SLIP-1", 500_000, today()), officer)
+        val pdf = assertNotNull(service.letterPdf(admitted.id))
+        assertEquals("%PDF", String(pdf.copyOfRange(0, 4)))
+        val code = assertNotNull(repo.find(admitted.id)!!.letter).code
         assertEquals(10, code.length)
+        assertEquals(code, service.ensureLetter(admitted.id)?.letter?.code)          // kept when printed again
 
         // Found however the code is typed, or from the scanned QR address
         assertEquals(admitted.id, service.findByLetter(LetterCodes.pretty(code).lowercase())?.id)
         assertEquals(admitted.id, service.findByLetter("https://bweranyangigirls.sc.ug/verify/$code")?.id)
         assertNull(service.findByLetter("AAAA-BBBB-CC"))
-        assertEquals(AdmissionLetters.Standing.AwaitingFee, AdmissionLetters.standing(admitted))
-
-        val pdf = assertNotNull(service.letterPdf(admitted.id))
-        assertEquals("%PDF", String(pdf.copyOfRange(0, 4)))
-
-        // The parent's link is signed: changing the id or the key fails
-        val url = assertNotNull(service.parentLetterUrl(admitted))
-        val key = url.substringAfter("k=")
-        assertTrue(PrintTokens.isLetterKey(admitted.id, code, key))
-        assertFalse(PrintTokens.isLetterKey("s1-2027-other", code, key))
-        assertFalse(PrintTokens.isLetterKey(admitted.id, code, key.dropLast(1) + "x"))
-
-        // The code stays the same when the letter is opened again
-        assertEquals(code, service.ensureLetter(admitted.id)?.letter?.code)
-
-        follow.release(admitted.id, ReleaseRequest(notifyParent = false), dos)
-        val released = service.findByLetter(code)!!
-        assertEquals(AdmissionLetters.Standing.NotValid, AdmissionLetters.standing(released))
-        assertNull(service.letterPdf(admitted.id))
-        assertNull(service.parentLetterUrl(released))
+        val confirmed = service.findByLetter(code)!!
+        assertEquals(AdmissionLetters.Standing.Confirmed, AdmissionLetters.standing(confirmed))
+        assertEquals(AdmissionLetters.Standing.NotValid, AdmissionLetters.standing(confirmed.copy(released = ReleasedPlace(ReleaseReason.FeeNotPaid, null, null, "2027-01-01", "DOS"))))
     }
 
-    @Test fun `a class's letters come in one PDF`() = runBlocking<Unit> {
-        (2..4).forEach { repo.save(app(it)); service.decide("s1-2027-l$it", ApplicationStatus.Admitted, null, dos, notifyParent = false) }
-        val pdf = service.lettersPdf(EntryClass.S1)
-        assertEquals("%PDF", String(pdf.copyOfRange(0, 4)))
-        assertTrue(repo.list(listOf(EntryClass.S1)).all { it.letter != null })
+    @Test fun `the letter does not mention the commitment fee, and the pack adds the fees structure and requirements list`() = runBlocking<Unit> {
+        (2..3).forEach {
+            repo.save(app(it)); service.decide("s1-2027-l$it", ApplicationStatus.Admitted, null, dos, notifyParent = false)
+            service.recordFee("s1-2027-l$it", FeeReceiptRequest("SLIP-$it", 500_000, today()), officer)
+        }
+        val letterOnly = text(service.letterPdf("s1-2027-l2")!!)
+        assertFalse(letterOnly.contains("commitment fee", ignoreCase = true))
+        assertFalse(letterOnly.contains("500,000"))
+
+        service.saveSchoolDocuments(
+            SchoolDocumentsRequest(
+                FeesStructure(items = listOf(FeeItem("Tuition", 900_000, 1_000_000), FeeItem("Uniform", 250_000, 250_000, FeeWhen.OnAdmission)), accounts = "Stanbic Bank: 9030001"),
+                RequirementsList(listOf(RequirementItem("Mattress", "1", "Bedding"), RequirementItem("Scientific calculator", "1", "Scholastic", RequirementFor.ALevel))),
+            ),
+            dos,
+        )
+        val pack = text(service.letterPdf("s1-2027-l2")!!)
+        assertTrue("FEES STRUCTURE" in pack && "REQUIREMENTS LIST" in pack)
+        assertTrue("1,150,000" in pack)                                               // first term: 900,000 + 250,000
+        assertTrue("Mattress" in pack)
+        assertFalse("Scientific calculator" in pack)                                 // A-Level only item
+        assertTrue(text(service.lettersPdf(EntryClass.S1)).windowed(14).count { it == "FEES STRUCTURE" } >= 2)
+
+        // The ordinary settings screen does not wipe them
+        service.saveSettings(service.settings().copy(fees = FeesStructure(), requirements = RequirementsList()), dos)
+        assertEquals(2, service.settings().fees.items.size)
+        assertFailsWith<ForbiddenException> { service.saveSchoolDocuments(SchoolDocumentsRequest(FeesStructure(), RequirementsList()), officer) }
+        val alone = text(service.schoolDocumentPdf(SchoolDocumentKind.Fees, SchoolLevel.ALevel))
+        assertTrue("1,250,000" in alone)                                             // A-Level first term
+    }
+
+    private fun text(pdf: ByteArray): String {
+        val r = com.lowagie.text.pdf.PdfReader(pdf)
+        val x = com.lowagie.text.pdf.parser.PdfTextExtractor(r)
+        return (1..r.numberOfPages).joinToString("\n") { x.getTextFromPage(it) }
     }
 
     @Test fun `parents' ID numbers are encrypted in the database and hidden in the history and on staff screens`() {

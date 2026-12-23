@@ -72,7 +72,7 @@ fun SubmittedScreen(
             "The Admissions Office reviews applications after the closing date.",
             "If your daughter is admitted, you will receive an SMS and email asking you to pay a commitment fee at the bank by a set date.",
             "The commitment fee confirms her place and is counted toward the first term's school fees.",
-            "After paying, bring the bank receipt to the school to collect the admission form.",
+            "After paying, bring the bank receipt to the school to collect the admission letter.",
             "You can check the status, the fee and the bank details at any time with \"Track application\".",
         ).forEach { Text("•  $it", color = Brand.Navy900, fontSize = 14.sp) }
     }
@@ -145,13 +145,11 @@ fun TrackScreen(initialReference: String, api: BwerasApi, compact: Boolean) {
                 },
                 color = Brand.Navy900, fontSize = 14.sp,
             )
-            r.letterUrl?.let { url ->
-                val uri = androidx.compose.ui.platform.LocalUriHandler.current
-                Button(
-                    onClick = { runCatching { uri.openUri(url) } },
-                    colors = ButtonDefaults.buttonColors(containerColor = Brand.Fill, contentColor = Color.White),
-                ) { Text("Download the admission letter (PDF)") }
-                Text("Print it and bring it on reporting day. Its QR code lets the school check it is genuine.", color = Brand.Muted, fontSize = 13.sp)
+            if (r.letterReady) {
+                Notice(
+                    "The admission letter is ready. Please collect it, with the fees structure and the requirements list, from the Admissions Office. Bring the bank slip for the commitment fee.",
+                    Brand.OkBg, Brand.Ok,
+                )
             }
             if (r.placeReleased) {
                 Notice("The place offered earlier has been released, as the commitment fee was not received in time or the place was given up. Please call ${School.PHONE} if you have any questions.", Brand.ErrBg, Brand.Err)
@@ -191,7 +189,7 @@ private fun FeeCard(fee: FeeNotice, admissionNumber: String?, learner: String) {
             Notice(
                 "Received - thank you. The place is confirmed" + (fee.receiptNumber?.let { " (receipt $it)" } ?: "") +
                     ". The amount is counted toward the first term's school fees. " +
-                    fee.collectionInstructions.ifBlank { "Bring the bank receipt to the school to collect the admission form." },
+                    fee.collectionInstructions.ifBlank { "Bring the bank receipt to the school to collect the admission letter." },
                 Brand.OkBg, Brand.Ok,
             )
         } else {
@@ -223,8 +221,8 @@ private fun FeeToPay(fee: FeeNotice, admissionNumber: String?, learner: String) 
         if (fee.instructions.isNotBlank()) Text(fee.instructions, color = Brand.Muted, fontSize = 13.sp)
         Text("Online payment is not available. Pay at the bank only, and keep the deposit slip.", color = Brand.Muted, fontSize = 13.sp)
         Notice(
-            "Next: collect the admission form. " + fee.collectionInstructions.ifBlank {
-                "After paying, bring the bank receipt to the school to collect the admission form."
+            "Next: collect the admission letter. " + fee.collectionInstructions.ifBlank {
+                "After paying, bring the bank receipt to the school to collect the admission letter."
             },
         )
 }

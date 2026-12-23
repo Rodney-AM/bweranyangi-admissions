@@ -307,7 +307,7 @@ object FollowUpMessages {
                     }
                     add("Reference number" to app.id)
                 }),
-                EmailPart.Paragraph("Once you have paid, please bring the bank receipt to the school to collect the admission form. If you have already paid, kindly disregard this reminder."),
+                EmailPart.Paragraph("Once you have paid, please bring the bank receipt to the school to collect the admission letter. If you have already paid, kindly disregard this reminder."),
                 EmailPart.Note("If the commitment fee is not paid by the deadline, the place may be offered to another applicant."),
                 EmailPart.Link("Track the application", trackUrl),
             ),

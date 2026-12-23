@@ -175,6 +175,18 @@ class BwerasApi(
     /** Opens one learner's admission letter (PDF) in a browser tab for 30 minutes (key from [printLink]) */
     fun letterUrl(link: PrintLink, id: String): String = "$api/applications/$id/letter?t=${link.token}"
 
+    /** The fees structure or requirements list of a level as a headed document (key from [printLink]) */
+    fun schoolDocumentUrl(link: PrintLink, kind: ug.bweranyangi.shared.model.SchoolDocumentKind, level: ug.bweranyangi.shared.model.SchoolLevel): String =
+        "$api/applications/documents/${kind.slug}?level=${level.name}&t=${link.token}"
+
+    /** Director of Studies: saves the fees structure and the requirements list */
+    suspend fun saveSchoolDocuments(fees: ug.bweranyangi.shared.model.FeesStructure, requirements: ug.bweranyangi.shared.model.RequirementsList): AdmissionSettingsView =
+        client.put("$api/admission-settings/documents") {
+            auth()
+            contentType(ContentType.Application.Json)
+            setBody(ug.bweranyangi.shared.model.SchoolDocumentsRequest(fees, requirements))
+        }.orThrow().body()
+
     /** Every admission letter of a class in one PDF, for printing (key from [printLink]) */
     fun lettersUrl(link: PrintLink, group: ApplicantGroup): String = "$api/applications/letters?group=${group.query}&t=${link.token}"
 

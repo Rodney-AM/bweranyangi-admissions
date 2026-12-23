@@ -666,7 +666,10 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
         // ------------------------------------------------------------ Fees & settings
         else -> if (isAdmin) {
             if (sv != null) {
-                SettingsEditor(api, sv, compact, onSaved = { settings = it; message = "Settings saved." }, onClose = { sub = 0 })
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    SettingsEditor(api, sv, compact, onSaved = { settings = it; message = "Settings saved." }, onClose = { sub = 0 })
+                    SchoolDocumentsEditor(api, platform, sv, compact, onSaved = { settings = it })
+                }
             } else {
                 Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Brand.Crimson) }
             }
@@ -846,8 +849,15 @@ private fun ApplicationRow(
 
         if (app.status == ApplicationStatus.Admitted && app.released == null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActionButton("Admission letter", null) { onLetter() }
-                app.letter?.let { Text("Letter code ${ug.bweranyangi.shared.model.LetterCodes.pretty(it.code)}", color = Brand.Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace) }
+                if (app.placeConfirmed) {
+                    ActionButton("Print admission letter", null) { onLetter() }
+                    Text(
+                        app.letter?.let { "Letter code ${ug.bweranyangi.shared.model.LetterCodes.pretty(it.code)}" } ?: "Letter, fees structure and requirements list",
+                        color = Brand.Muted, fontSize = 12.sp, fontFamily = if (app.letter != null) FontFamily.Monospace else FontFamily.Default,
+                    )
+                } else {
+                    Text("Admission letter: printed once the commitment fee is recorded", color = Brand.Muted, fontSize = 12.sp)
+                }
             }
         }
         if (app.status == ApplicationStatus.Admitted) {
@@ -1538,14 +1548,14 @@ private fun ParentLine(app: Application, isAdmin: Boolean, revealId: (suspend ()
 private fun AdmissionLettersCard(api: BwerasApi, platform: PortalPlatform, group: ApplicantGroup, apps: List<Application>, onError: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    val withPlace = apps.count { it.status == ApplicationStatus.Admitted && it.released == null }
+    val withPlace = apps.count { it.placeConfirmed && it.released == null }
     Card(padding = 14) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Admission letters", fontWeight = FontWeight.Bold, color = Brand.Navy900, fontSize = 16.sp)
                 Text(
-                    "Made automatically for every admitted learner ($withPlace in ${group.entryClass.label}). Each letter has a QR code anyone can scan to check it is genuine. " +
-                        "Parents can also download theirs from the admission email and the tracking page.",
+                    "Printed for learners whose commitment fee is recorded ($withPlace in ${group.entryClass.label}), with the fees structure and the requirements list. " +
+                        "Each letter has a QR code anyone can scan to check it is genuine.",
                     color = Brand.Muted, fontSize = 12.sp,
                 )
             }
@@ -1633,7 +1643,7 @@ private fun ParentSection(app: Application, busy: Boolean, settings: AdmissionSe
         if (!told) {
             Text(
                 when (kind) {
-                    NoticeKind.Admission -> "Not yet told to pay the commitment fee and collect the admission form."
+                    NoticeKind.Admission -> "Not yet told to pay the commitment fee and collect the admission letter."
                     NoticeKind.Waitlisted -> "Not yet told that she is on the waiting list."
                     else -> "Not yet told that she was not admitted."
                 },
@@ -1749,7 +1759,7 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
             { m -> FormField("Account number", accountNumber, { accountNumber = it }, null, m) },
         )
         FormField("Payment instructions", instructions, { instructions = it }, null, required = false, singleLine = false)
-        FormField("Collecting the admission form", collection, { collection = it }, null, required = false, singleLine = false, hint = "Where and when parents bring the bank receipt to collect the admission form")
+        FormField("Collecting the admission letter", collection, { collection = it }, null, required = false, singleLine = false, hint = "Where and when parents bring the bank receipt to collect the admission letter")
         Text("Closing date and places", fontWeight = FontWeight.Bold, color = Brand.Navy900, fontSize = 15.sp)
         Text(
             "S.1 and S.5 applications after the closing date are still received, but marked LATE and the parent is told so. " +

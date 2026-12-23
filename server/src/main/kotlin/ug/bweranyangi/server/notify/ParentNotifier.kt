@@ -12,7 +12,7 @@ import ug.bweranyangi.shared.model.ParentNotice
 /**
  * Sends the two parent messages by SMS and (when the parent gave an address) email:
  * 1. application received - the moment the application is submitted;
- * 2. admitted - pay the commitment fee at the bank, then bring the receipt to collect the admission form.
+ * 2. admitted - pay the commitment fee at the bank, then bring the receipt to collect the admission letter.
  * Returns one [ParentNotice] per message attempted, so the dashboard shows what went out.
  */
 class ParentNotifier(
@@ -40,11 +40,11 @@ class ParentNotifier(
             by = null,
         )
 
-    suspend fun admitted(app: Application, settings: AdmissionSettings, trackUrl: String, by: String?, letterUrl: String? = null): List<ParentNotice> =
+    suspend fun admitted(app: Application, settings: AdmissionSettings, trackUrl: String, by: String?): List<ParentNotice> =
         send(
             app, NoticeKind.Admission,
             smsText = ParentMessages.admission(app, settings, trackUrl),
-            message = ParentMessages.admissionEmail(app, settings, trackUrl, letterUrl),
+            message = ParentMessages.admissionEmail(app, settings, trackUrl),
             by = by,
         )
 

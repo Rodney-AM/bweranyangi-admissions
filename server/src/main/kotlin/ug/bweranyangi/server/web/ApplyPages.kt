@@ -442,7 +442,7 @@ fun FlowContent.applicationDonePage(app: Application) {
                         "Keep your reference number: ${app.id}",
                         "The Admissions Office reviews applications after the closing date",
                         "If your daughter is admitted, you will receive an SMS and email asking you to pay the commitment fee at the bank by a set date. ${Admissions.COMMITMENT_FEE_POLICY}",
-                        "After paying, bring the bank receipt to the school to collect the admission form",
+                        "After paying, bring the bank receipt to the school to collect the admission letter",
                         "Track the application at any time on the school website (Track application) with this reference and your phone number",
                         "Questions? Call ${School.PHONE}",
                     ),

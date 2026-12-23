@@ -54,12 +54,6 @@ object PrintTokens {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(mac.doFinal(text.toByteArray()))
     }
 
-    /** The key in a parent's admission letter link: it does not expire, and only this server can make it */
-    fun letterKey(id: String, code: String): String = sign("letter.$id.$code").take(24)
-
-    fun isLetterKey(id: String, code: String, key: String?): Boolean =
-        key != null && java.security.MessageDigest.isEqual(letterKey(id, code).toByteArray(), key.toByteArray())
-
     fun issue(user: UserProfile): String {
         val body = "${user.id}.${System.currentTimeMillis() + VALID_MINUTES * 60_000L}"
         return "$body.${sign(body)}"
