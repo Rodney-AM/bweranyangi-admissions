@@ -74,6 +74,8 @@ object ChangeHistory {
         "guardian.phone" to "Parent's phone",
         "guardian.email" to "Parent's email",
         "guardian.nin" to "Parent's NIN",
+        "guardian.passport" to "Parent's passport number",
+        "guardian.idToFollow" to "Parent's ID to follow",
         "ple.indexNumber" to "PLE index number",
         "uce.indexNumber" to "UCE index number",
         "reportedAt" to "Reported on",

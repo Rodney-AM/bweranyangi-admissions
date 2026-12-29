@@ -85,4 +85,27 @@ class ValidatorTest {
         assertTrue("guardian.nin" in errors(null, null))                                     // one of them is required
         assertTrue("guardian.nin" in errors("CM123", "A00123456"))                           // a typed NIN must still be valid
     }
+
+    @Test
+    fun idToFollowLetsAParentWithoutIdApply() {
+        fun app(nin: String?, passport: String?, later: Boolean) =
+            s1().let { it.copy(guardian = it.guardian.copy(nin = nin, passport = passport, idToFollow = later)) }
+        fun errors(nin: String?, passport: String?, later: Boolean) = ApplicationValidator.validate(app(nin, passport, later), today).errors
+        assertTrue(errors(null, null, true).keys.none { it.startsWith("guardian.") })        // no ID yet, ticked "ID to follow"
+        assertTrue("guardian.nin" in errors(null, null, false))                              // not ticked: still required
+        assertTrue("guardian.nin" in errors("CM123", null, true))                            // anything typed must still be valid
+        val pending = app(null, null, true).guardian
+        assertTrue(pending.idPending)
+        assertEquals("ID to follow", pending.idText)
+        val recorded = app("CM85012345ABCD", null, true).guardian
+        assertFalse(recorded.idPending)                                                      // once recorded, no longer pending
+        assertEquals("NIN CM85012345ABCD", recorded.idText)
+    }
+
+    @Test
+    fun idToFollowComesFromTheForm() {
+        val form = ug.bweranyangi.shared.form.ApplicationForm
+        assertTrue(form.build(EntryClass.S1, mapOf(ug.bweranyangi.shared.form.ApplicationForm.Keys.G_ID_TO_FOLLOW to "on")).guardian.idToFollow)
+        assertFalse(form.build(EntryClass.S1, emptyMap()).guardian.idToFollow)
+    }
 }

@@ -91,6 +91,11 @@ if ($SMS_USERNAME) {
     Step "SMS (Africa's Talking)"
     $key = Plain (Read-Host "Africa's Talking API key (hidden)" -AsSecureString)
     if ($key) { Put-Secret "bweras-sms-api-key" $key }
+    # The secret part of the delivery-report address (made once, kept the same)
+    if (-not (Has-Secret "bweras-at-callback-key")) {
+        $bytes = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+        Put-Secret "bweras-at-callback-key" (([Convert]::ToBase64String($bytes)) -replace '[+/=]', '')
+    }
 }
 if ($SMTP_HOST) {
     Step "Email ($SMTP_USER)"
@@ -106,9 +111,19 @@ gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member "serviceAc
 gcloud projects add-iam-policy-binding $PROJECT_ID --member "serviceAccount:$sa" --role roles/run.invoker --condition=None | Out-Null
 Write-Host "  done ($sa)"
 
-Step "Nightly database backup (02:00 Kampala time, kept 30 days)"
+Step "Second place for the backups: gs://$BACKUP_COPY_BUCKET ($BACKUP_COPY_REGION)"
+gcloud storage buckets describe "gs://$BACKUP_COPY_BUCKET" *> $null
+if ($LASTEXITCODE -ne 0) {
+    gcloud storage buckets create "gs://$BACKUP_COPY_BUCKET" --location $BACKUP_COPY_REGION --uniform-bucket-level-access --public-access-prevention --project $PROJECT_ID
+    # A copy cannot be deleted or overwritten for 30 days, even by mistake
+    gcloud storage buckets update "gs://$BACKUP_COPY_BUCKET" --retention-period 30d | Out-Null
+}
+gcloud storage buckets add-iam-policy-binding "gs://$BACKUP_COPY_BUCKET" --member "serviceAccount:$sa" --role roles/storage.objectAdmin | Out-Null
+
+Step "Nightly database backup (02:00 Kampala time, kept 30 days; weekly copy to the second place, test-restored)"
 gcloud run jobs deploy "$SERVICE-backup" --source "$PSScriptRoot\backup" --region $REGION --project $PROJECT_ID `
     --add-volume "name=data,type=cloud-storage,bucket=$BUCKET" --add-volume-mount "volume=data,mount-path=/data" `
+    --add-volume "name=offsite,type=cloud-storage,bucket=$BACKUP_COPY_BUCKET" --add-volume-mount "volume=offsite,mount-path=/offsite" `
     --set-secrets "BACKUP_DATABASE_URL=bweras-backup-db-url:latest" --task-timeout 1800 --max-retries 1 --memory 512Mi
 Check "create the backup job"
 gcloud scheduler jobs describe "$SERVICE-backup-nightly" --location $REGION --project $PROJECT_ID *> $null

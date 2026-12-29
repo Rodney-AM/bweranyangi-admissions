@@ -150,6 +150,8 @@ private enum class View(val label: String) {
     NotReported("Not yet reported"),
     Reported("Reported"),
     Released("Places released"),
+    OwnStudents("Bweranyangi S.4 girls"),
+    IdToFollow("Parent ID to follow"),
 }
 
 /**
@@ -320,6 +322,8 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
             View.NotReported -> a.placeConfirmed && a.reportedAt == null
             View.Reported -> a.reported
             View.Released -> a.released != null
+            View.OwnStudents -> a.returning != null
+            View.IdToFollow -> a.guardian.idPending
         }
     }
     val viewCounts = View.entries.associateWith { v -> apps.count { inView(it, v) } }
@@ -444,6 +448,12 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
             duplicates = duplicates[app.id].orEmpty(),
             followUp = {
                 val b = busyId == app.id
+                ReturningRow(app, b) { yes ->
+                    act(app, { u -> if (u.returning?.verified == true) "${u.learner.fullName}: confirmed as a Bweranyangi S.4 girl." else "${u.learner.fullName}: confirmation cleared." }) { api.setReturning(app.id, yes) }
+                }
+                ParentIdRow(app, b) { nin, passport ->
+                    act(app, { u -> "${u.learner.fullName}: parent's ID recorded (${u.guardian.idText})." }) { api.setParentId(app.id, nin, passport) }
+                }
                 InterviewSection(
                     app, b, today, sv?.settings?.interviewPlace ?: "Admissions Office", sv?.settings?.interviewNote.orEmpty(),
                     onSchedule = { r -> act(app, { u -> "${u.learner.fullName}: ${u.interview?.kind?.label?.lowercase() ?: "interview"} set for ${u.interview?.date?.let(ParentMessages::prettyDate) ?: ""}" + if (r.notifyParent) ", parent told." else "." }) { api.scheduleInterview(app.id, r) } },
@@ -707,7 +717,14 @@ private fun ApplicantListItem(app: Application, selected: Boolean, today: String
         Column(Modifier.weight(1f).padding(start = 11.dp, top = 9.dp, bottom = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(app.learner.fullName, color = Ws.Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                listOfNotNull(app.entryClass.label, app.guardian.district.takeIf { it.isNotBlank() }, app.score?.let { "Agg $it" }, if (app.walkIn != null) "Walk-in" else null, if (app.late) "Late" else null)
+                listOfNotNull(
+                    app.entryClass.label, app.guardian.district.takeIf { it.isNotBlank() },
+                    app.uce?.grades?.takeIf { it.isNotEmpty() }?.let { g -> "UCE " + Uce.subjectsFor(app.aLevel?.combinationCode).mapNotNull { g[it] }.joinToString(" ") }
+                        ?: app.score?.let { "Agg $it" },
+                    app.returning?.let { if (it.verified) "Bweranyangi S.4" else "Bweranyangi S.4?" },
+                    if (app.walkIn != null) "Walk-in" else null, if (app.late) "Late" else null,
+                    if (app.guardian.idPending) "ID to follow" else null,
+                )
                     .joinToString(", "),
                 color = Ws.Soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
@@ -1087,6 +1104,7 @@ private fun WalkInForm(
     var altPhone by remember { mutableStateOf("") }
     var parentNin by remember { mutableStateOf("") }
     var parentPassport by remember { mutableStateOf("") }
+    var parentIdLater by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var district by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
@@ -1113,7 +1131,7 @@ private fun WalkInForm(
                 val saved = api.addWalkIn(
                     WalkInRequest(
                         entryClass = cls, fullName = name, dateOfBirth = dob, lin = lin, religion = religion,
-                        guardianName = parent, relationship = relationship, phone = phone, altPhone = altPhone, email = email, guardianNin = parentNin, guardianPassport = parentPassport,
+                        guardianName = parent, relationship = relationship, phone = phone, altPhone = altPhone, email = email, guardianNin = parentNin, guardianPassport = parentPassport, guardianIdToFollow = parentIdLater,
                         district = district, address = address, previousSchool = school, indexNumber = index,
                         aggregate = aggregate.toIntOrNull(), division = division, combination = combination,
                         admitNow = admitNow, notifyParent = notify,
@@ -1177,6 +1195,10 @@ private fun WalkInForm(
             { m -> FormField("Parent's NIN", parentNin, { parentNin = it }, null, m, placeholder = "CM12345678ABCD", hint = "14 characters, starting CM or CF") },
             { m -> FormField("Passport number", parentPassport, { parentPassport = it }, null, m, required = false, hint = "Only if the parent has no Ugandan national ID") },
         )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = parentIdLater, onCheckedChange = { parentIdLater = it })
+            Text("ID to follow (the parent has no NIN or passport yet)", fontSize = 13.sp, color = Brand.Navy900)
+        }
         FieldPair(
             compact,
             { m -> FormField("Phone", phone, { phone = it }, null, m, placeholder = "07XX XXX XXX", keyboardType = KeyboardType.Phone) },
@@ -1442,8 +1464,53 @@ private fun ChipRow(content: @Composable () -> Unit) {
 
 private fun noticeText(n: ParentNotice): String = when {
     n.channel == NoticeChannel.Manual -> "told by the office (call / own SMS)"
+    n.delivered && n.deliveryStatus == "Delivered" -> "${n.channel.label} delivered to ${n.to}"
     n.delivered -> "${n.channel.label} sent to ${n.to}" + if (n.simulated) " (demo)" else ""
+    n.deliveryStatus == "Failed" -> "${n.channel.label} to ${n.to} ${n.error?.replaceFirstChar { it.lowercase() } ?: "not delivered"}"
     else -> "${n.channel.label} to ${n.to} failed: ${n.error ?: "unknown error"}"
+}
+
+/** The parent chose "ID to follow": the office types the NIN (or passport number) in when it is brought to the school */
+@Composable
+private fun ParentIdRow(app: Application, busy: Boolean, onSave: (String, String) -> Unit) {
+    if (!app.guardian.idPending) return
+    var nin by remember(app.id) { mutableStateOf("") }
+    var passport by remember(app.id) { mutableStateOf("") }
+    val problem = ug.bweranyangi.shared.validation.ApplicationValidator.parentIdError(nin, passport)
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Brand.Gold50).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("Parent's ID to follow", color = Brand.Navy900, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        Text(
+            "${app.guardian.fullName} has no NIN or passport on this application yet. Ask for the ID before or on reporting day and record it here.",
+            color = Brand.Navy900, fontSize = 12.sp,
+        )
+        FormField("Parent's NIN", nin, { nin = it }, null, required = false, placeholder = "CM12345678ABCD", hint = "14 characters, starting CM or CF")
+        FormField("Or passport number", passport, { passport = it }, null, required = false, hint = "Only if the parent has no Ugandan national ID")
+        if ((nin.isNotBlank() || passport.isNotBlank()) && problem != null) Text(problem.second, color = Brand.Err, fontSize = 12.sp)
+        Button(onClick = { onSave(nin, passport) }, enabled = !busy && problem == null) { Text("Record the ID") }
+    }
+}
+
+/** S.5: she says she is in S.4 at Bweranyangi now. Confirmed by the students register (full platform) or by the office */
+@Composable
+private fun ReturningRow(app: Application, busy: Boolean, onSet: (Boolean) -> Unit) {
+    val r = app.returning ?: return
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (r.verified) Brand.OkBg else Brand.Gold50).padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("In S.4 at Bweranyangi now, admission number ${r.admissionNumber}", color = Brand.Navy900, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text(
+                if (r.verified) "Confirmed" + (r.verifiedBy?.let { " by $it" } ?: "") else "Not yet confirmed: check her admission number against the S.4 register",
+                color = if (r.verified) Brand.Ok else Brand.Navy900, fontSize = 12.sp,
+            )
+        }
+        if (r.verified) TextButton(onClick = { onSet(false) }, enabled = !busy) { Text("Clear") }
+        else Button(onClick = { onSet(true) }, enabled = !busy) { Text("Confirm") }
+    }
 }
 
 /** Telling the parent the outcome (admitted / waiting list / not admitted): SMS + email if set up, otherwise the office */
@@ -1545,6 +1612,7 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
     var reminderDays by remember(s) { mutableStateOf(s.reminderDaysBefore.toString()) }
     var remindOnDay by remember(s) { mutableStateOf(s.remindOnDueDay) }
     var autoOffer by remember(s) { mutableStateOf(s.autoOfferWaitlist) }
+    var returningFirst by remember(s) { mutableStateOf(s.returningFirst) }
     var notifyOnFee by remember(s) { mutableStateOf(s.notifyOnFee) }
     var reportingDates by remember(s) { mutableStateOf(EntryClass.entries.associate { it.label to s.reportingDates[it.label].orEmpty() }) }
     var reportingTime by remember(s) { mutableStateOf(s.reportingTime) }
@@ -1646,6 +1714,10 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
             Checkbox(checked = autoOffer, onCheckedChange = { autoOffer = it })
             Text("When a place is released, admit the next learner on the waiting list automatically", fontSize = 13.sp, color = Brand.Navy900)
         }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = returningFirst, onCheckedChange = { returningFirst = it })
+            Text("S.5: girls in S.4 at Bweranyangi now come first on the waiting list and in lists sorted by results", fontSize = 13.sp, color = Brand.Navy900)
+        }
 
         Text("Reporting day", fontWeight = FontWeight.Bold, color = Brand.Navy900, fontSize = 15.sp)
         Text("Parents see this on the tracking page and in the message that confirms the place.", color = Brand.Navy900, fontSize = 13.sp)
@@ -1685,7 +1757,7 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
                                         closingDate = closing.trim(),
                                         places = places.mapValues { (_, v) -> v.toIntOrNull() ?: 0 }.filterValues { it > 0 },
                                         reminderDaysBefore = (reminderDays.toIntOrNull() ?: 3).coerceIn(0, 30),
-                                        remindOnDueDay = remindOnDay, autoOfferWaitlist = autoOffer, notifyOnFee = notifyOnFee,
+                                        remindOnDueDay = remindOnDay, autoOfferWaitlist = autoOffer, notifyOnFee = notifyOnFee, returningFirst = returningFirst,
                                         reportingDates = reportingDates.mapValues { (_, v) -> v.trim() }.filterValues { it.isNotEmpty() },
                                         reportingTime = reportingTime.trim().ifEmpty { "8:00 am to 5:00 pm" },
                                         whatToBring = whatToBring.trim(), interviewPlace = interviewPlace.trim().ifEmpty { "Admissions Office" },

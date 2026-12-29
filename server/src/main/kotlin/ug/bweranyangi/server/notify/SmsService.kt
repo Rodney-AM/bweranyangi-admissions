@@ -23,8 +23,8 @@ class SmsService(private val config: AppConfig) {
 
     val enabled: Boolean get() = config.smsEnabled
 
-    /** Result of one send: [error] is null when the provider accepted the message */
-    data class Result(val sent: Boolean, val error: String?)
+    /** Result of one send: [error] is null when the provider accepted the message; [messageId] matches its delivery report */
+    data class Result(val sent: Boolean, val error: String?, val messageId: String? = null)
 
     /**
      * Sends one SMS. With [retry], a failure that may pass (no connection, the provider busy or down) is tried again
@@ -43,6 +43,9 @@ class SmsService(private val config: AppConfig) {
         }
         return last
     }
+
+    /** {"SMSMessageData":{"Recipients":[{"status":"Success","messageId":"ATXid_..."}]}} -> ATXid_... */
+    internal fun messageId(body: String): String? = Regex("\"messageId\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.get(1)
 
     private suspend fun sendOnce(to: String, text: String): Pair<Result, Boolean> {
         if (!enabled) return Result(false, "SMS is not set up on the server") to false
@@ -66,7 +69,7 @@ class SmsService(private val config: AppConfig) {
             val body = response.bodyAsText()
             // Accepted messages report "Success" for the recipient
             if (response.status.isSuccess() && body.contains("\"Success\"")) {
-                Result(true, null) to false
+                Result(true, null, messageId(body)) to false
             } else {
                 log.warn("SMS to {} not accepted: {} {}", to, response.status, body.take(300))
                 val busy = response.status.value == 429 || response.status.value >= 500

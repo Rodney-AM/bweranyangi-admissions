@@ -38,6 +38,10 @@ Every response carries:
 - Passwords and keys for the database, SMS and email live in Google Secret Manager, never in the code or
   on GitHub.
 - The database is backed up every night at 02:00 Kampala time and 30 days are kept.
+- Once a week a copy goes to a second bucket in another region (Johannesburg), where it cannot be deleted for
+  30 days; 12 weekly copies are kept. Each copy is restored into a throwaway database to prove it works, and the
+  Director of Studies is alerted if backups stop or a test restore fails.
+- `deploy\download-backup.bat` keeps a copy on the school's own computer, outside Google.
 - Sample data and demo accounts cannot be created on the live site.
 
 ## Recommended for the school

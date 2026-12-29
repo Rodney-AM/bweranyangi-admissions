@@ -177,6 +177,20 @@ fun Route.admissionsApi(service: AdmissionsService, followUp: FollowUpService, c
             call.answer { service.setPlacement(call.parameters["id"].orEmpty(), body.stream, body.house, body.room, user) }
         }
 
+        /** The office confirms that an S.5 applicant is in S.4 at Bweranyangi now (or clears it) */
+        post("/{id}/returning") {
+            val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<ug.bweranyangi.shared.model.ReturningRequest>()
+            call.answer { service.setReturningVerified(call.parameters["id"].orEmpty(), body.verified, user) }
+        }
+
+        /** The office records the parent's NIN or passport number (applications marked "ID to follow") */
+        post("/{id}/parent-id") {
+            val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<ug.bweranyangi.shared.model.ParentIdRequest>()
+            call.answer { service.setParentId(call.parameters["id"].orEmpty(), body.nin, body.passport, user) }
+        }
+
         /** Walk-in: a learner entered by the office, admitted straight away by default */
         post("/walk-in") {
             val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))

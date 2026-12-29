@@ -14,6 +14,11 @@ $REGION = "europe-west1"
 $SERVICE = "bweras"
 $BUCKET  = "$PROJECT_ID-files"
 
+# Second place for the backups: a bucket in another region (Johannesburg), kept apart from the website's own bucket.
+# A copy goes there once a week (12 weeks kept) and is test-restored automatically.
+$BACKUP_COPY_BUCKET = "$PROJECT_ID-backup-copy"
+$BACKUP_COPY_REGION = "africa-south1"
+
 # Serverless (the normal set-up): the website sleeps when nobody is using it and wakes for the next visitor.
 # Costs about $0-2 a month (inside Google's free allowance); the first visitor after a quiet spell waits 5-10 seconds.
 # $true = kept awake all the time (about $13 a month) - e.g. only on the first days of admissions (season.bat on).

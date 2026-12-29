@@ -43,6 +43,13 @@ data class AppConfig(
     val alertEmails: List<String> = emptyList(),
     /** BWERAS_RESET_TWO_STEP=username: clears that account's authenticator at start-up (lost phone and codes) */
     val resetTwoStep: String? = null,
+    /**
+     * AT_CALLBACK_KEY: the secret part of the delivery-report address given to Africa's Talking
+     * (PUBLIC_URL/api/v1/sms/delivery/KEY). Unset = delivery reports are not taken.
+     */
+    val smsCallbackKey: String? = null,
+    /** BWERAS_BACKUP_DIR: where the nightly backup job writes (to report on it); default /data/backups when it exists */
+    val backupDir: String? = null,
 ) {
     val emailEnabled: Boolean get() = !smtpHost.isNullOrBlank() && !smtpUser.isNullOrBlank() && !smtpPassword.isNullOrBlank()
     val usesEmbeddedDb: Boolean get() = databaseUrl.startsWith("jdbc:h2:")
@@ -91,6 +98,8 @@ data class AppConfig(
                 alertPhones = env("BWERAS_ALERT_PHONES")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty(),
                 alertEmails = env("BWERAS_ALERT_EMAILS")?.split(',')?.map { it.trim() }?.filter { it.contains('@') }.orEmpty(),
                 resetTwoStep = env("BWERAS_RESET_TWO_STEP"),
+                smsCallbackKey = env("AT_CALLBACK_KEY")?.takeIf { it.length >= 16 },
+                backupDir = env("BWERAS_BACKUP_DIR") ?: java.io.File(dataDir).absoluteFile.parentFile?.resolve("backups")?.takeIf { it.isDirectory }?.path,
             )
         }
     }

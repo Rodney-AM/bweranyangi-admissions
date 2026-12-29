@@ -68,10 +68,10 @@ object DemoData {
 
     val applications: List<Application> get() = base.map { a ->
         when (a.id) {
-            "demo-s1-1" -> admitted(a, "BGS/S1/${Admissions.INTAKE_YEAR}/001", CommitmentFee(300_000, "2026-12-15"))
+            "demo-s1-1" -> admitted(a, "BGS/S1/${Admissions.INTAKE_YEAR}/001", CommitmentFee(Admissions.COMMITMENT_FEE_UGX, "2026-12-15"))
             "demo-s5-1" -> admitted(
                 a, "BGS/S5/${Admissions.INTAKE_YEAR}/001",
-                CommitmentFee(300_000, "2026-12-15", FeeStatus.Received, "DEMO-SLIP-0001", 300_000, "2026-11-10", "Admissions Office (Demo)", T),
+                CommitmentFee(Admissions.COMMITMENT_FEE_UGX, "2026-12-15", FeeStatus.Received, "DEMO-SLIP-0001", Admissions.COMMITMENT_FEE_UGX, "2026-11-10", "Admissions Office (Demo)", T),
             )
             else -> a
         }

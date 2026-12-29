@@ -81,12 +81,48 @@ class AdmissionsService(
         "${cls.slug}-${Admissions.INTAKE_YEAR}-" + UUID.randomUUID().toString().replace("-", "").take(8)
 
     /** Validates and stores a new application. Returns the saved application or the validation errors. */
+    /**
+     * Set by the full platform: whether an S.5 applicant really is in S.4 at Bweranyangi (students register: same
+     * admission number, in S.4, with the same LIN or date of birth). Null here: the office confirms it by hand.
+     */
+    var returningCheck: ((Application) -> Boolean)? = null
+
+    /** The office records the parent's NIN (or passport number) once it is brought in, e.g. for "ID to follow" */
+    fun setParentId(id: String, nin: String, passport: String, by: UserProfile): Application? {
+        val app = repo.find(id) ?: return null
+        val v = ug.bweranyangi.shared.validation.ApplicationValidator
+        val n = v.normaliseNin(nin)
+        val p = v.normaliseNin(passport)
+        v.parentIdError(n, p)?.let { (_, message) -> throw BadRequestException(message) }
+        log.info("{} recorded the parent's ID on {}", by.username, app.id)
+        val g = app.guardian.copy(nin = n.ifEmpty { null }, passport = if (n.isEmpty()) p else null)
+        return repo.save(app.copy(guardian = g, updatedAt = now()), history = true)
+    }
+
+    /** The office confirms (or clears) that an S.5 applicant is in S.4 at Bweranyangi now */
+    fun setReturningVerified(id: String, verified: Boolean, by: UserProfile): Application? {
+        val app = repo.find(id) ?: return null
+        val r = app.returning ?: throw BadRequestException("She did not say she is in S.4 at Bweranyangi")
+        log.info("{} {} {} as a Bweranyangi S.4 girl", by.username, if (verified) "confirmed" else "cleared", app.id)
+        return repo.save(app.copy(returning = r.copy(verified = verified, verifiedBy = if (verified) by.fullName else null), updatedAt = now()), history = true)
+    }
+
     fun submit(submitted: Application, document: UploadedFile?): Pair<Application?, ValidationResult> {
         // The combination's subjects come from the school's own list, whatever the app sent
         // and her UCE grades are cleaned (capital letters, known subjects only)
         val app = (submitted.aLevel?.let { a ->
             School.combination(a.combinationCode)?.let { c -> submitted.copy(aLevel = ug.bweranyangi.shared.model.ALevelChoice(c.code, c.section, c.principals, c.subsidiary)) }
         } ?: submitted).let { a -> a.uce?.let { u -> a.copy(uce = u.copy(grades = ug.bweranyangi.shared.model.Uce.clean(u.grades))) } ?: a }
+            .let { a -> if (a.entryClass == EntryClass.S5) a else a.copy(returning = null) }
+            .let { a ->
+                // Only the server decides whether she is verified
+                a.returning?.let { r0 ->
+                    val r = r0.copy(admissionNumber = r0.admissionNumber.uppercase().replace(Regex("\\s+"), ""))
+                    val ok = runCatching { returningCheck?.invoke(a.copy(returning = r)) }.getOrNull() == true
+                    val number = r.admissionNumber.uppercase().replace(Regex("\\s+"), "")
+                    a.copy(returning = r.copy(admissionNumber = number, verified = ok, verifiedBy = if (ok) "Students register" else null))
+                } ?: a
+            }
         val errors = ApplicationValidator.validate(app, today()).errors.toMutableMap()
         if (document == null || document.bytes.isEmpty()) {
             errors["document"] = if (app.entryClass.isTransfer) "Upload the latest report card" else "Upload the result slip"
@@ -173,6 +209,43 @@ class AdmissionsService(
         return repo.save(app.copy(notices = app.notices + notices, updatedAt = now()))
     }
 
+    /**
+     * Africa's Talking delivery report for one SMS. "Success" marks it delivered; a failure marks it not delivered,
+     * so it shows on the office's "SMS not delivered" list and is tried again automatically. Reports for messages
+     * still on their way are ignored. Returns false when no SMS has that id.
+     */
+    @Synchronized
+    fun recordDelivery(providerId: String, status: String, reason: String?): Boolean {
+        val id = providerId.trim().takeIf { it.isNotEmpty() && it.length <= 100 } ?: return false
+        val failed = when (status.trim()) {
+            "Success" -> false
+            "Failed", "Rejected", "AbsentSubscriber", "Expired" -> true
+            else -> return false
+        }
+        val app = repo.list(EntryClass.entries).firstOrNull { a -> a.notices.any { it.providerId == id } } ?: return false
+        val why = deliveryFailure(status.trim(), reason?.trim().orEmpty())
+        val notices = app.notices.map { n ->
+            if (n.providerId != id) n
+            else if (failed) n.copy(delivered = false, error = "Not delivered: $why", deliveryStatus = "Failed", deliveredAt = null)
+            else n.copy(delivered = true, error = null, deliveryStatus = "Delivered", deliveredAt = now())
+        }
+        repo.save(app.copy(notices = notices))
+        log.info("SMS {} for {}: {}", id, app.id, if (failed) "not delivered ($why)" else "delivered")
+        return true
+    }
+
+    /** The provider's reason in words the office understands */
+    private fun deliveryFailure(status: String, reason: String): String = when {
+        status == "AbsentSubscriber" -> "the phone was off or out of network coverage"
+        status == "Expired" -> "the phone could not be reached in time"
+        reason == "InsufficientCredit" -> "the school's SMS account has no credit"
+        reason in listOf("UserDoesNotExist", "NotNetworkSubcriber", "NotNetworkSubscriber") -> "the number does not exist on the network"
+        reason in listOf("UserInBlackList", "UserNotSubscribedToProduct") -> "the number has blocked messages from senders like the school"
+        reason in listOf("UserIsInactive", "UserAccountSuspended") -> "the number is inactive or suspended"
+        reason.isNotEmpty() -> reason.replace(Regex("([a-z])([A-Z])"), "$1 $2").lowercase()
+        else -> "the network did not deliver it"
+    }
+
     private fun storeDocument(appId: String, file: UploadedFile): String {
         val safeName = file.originalName.replace(Regex("[^A-Za-z0-9._-]"), "_").takeLast(80)
         val dir = File(uploadsDir, appId).apply { mkdirs() }
@@ -188,7 +261,9 @@ class AdmissionsService(
     fun find(id: String): Application? = repo.find(id)
 
     fun list(group: ApplicantGroup): List<Application> {
-        return repo.list(listOf(group.entryClass)).sortedWith(compareBy<Application> { it.score ?: 99 }.thenBy { it.createdAt })
+        val first = settings().returningFirst
+        return repo.list(listOf(group.entryClass))
+            .sortedWith(compareBy<Application> { !(first && it.returning != null) }.thenBy { it.score ?: 99 }.thenBy { it.createdAt })
     }
 
     fun stats(group: ApplicantGroup): ApplicationStats {
@@ -474,8 +549,8 @@ class AdmissionsService(
         val phone = ug.bweranyangi.shared.validation.ApplicationValidator.normalisePhone(r.phone)
         if (!Regex("""\+256\d{9}""").matches(phone)) e += "a Ugandan phone number"
         if (r.district.isBlank()) e += "district"
-        if (ug.bweranyangi.shared.validation.ApplicationValidator.parentIdError(r.guardianNin, r.guardianPassport) != null) {
-            e += "the parent's NIN (14 characters starting CM or CF) or, if they have none, a passport number"
+        if (ug.bweranyangi.shared.validation.ApplicationValidator.parentIdError(r.guardianNin, r.guardianPassport, r.guardianIdToFollow) != null) {
+            e += "the parent's NIN (14 characters starting CM or CF) or, if they have none, a passport number (or tick \"ID to follow\")"
         }
         if (r.previousSchool.isBlank()) e += "former school"
         if (r.email.isNotBlank() && !r.email.contains('@')) e += "a valid email (or leave it blank)"
@@ -492,6 +567,7 @@ class AdmissionsService(
                 email = r.email.trim().takeIf { it.isNotEmpty() }, district = r.district.trim(), address = r.address.trim(),
                 nin = ug.bweranyangi.shared.validation.ApplicationValidator.normaliseNin(r.guardianNin).ifEmpty { null },
                 passport = ug.bweranyangi.shared.validation.ApplicationValidator.normaliseNin(r.guardianPassport).ifEmpty { null },
+                idToFollow = r.guardianIdToFollow,
             ),
             residence = ug.bweranyangi.shared.model.Residence.Boarding, // full boarding school
             status = ApplicationStatus.UnderReview,

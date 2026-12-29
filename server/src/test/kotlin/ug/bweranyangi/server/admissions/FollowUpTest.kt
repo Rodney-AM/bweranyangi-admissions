@@ -4,6 +4,7 @@ import java.nio.file.Files
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import kotlin.test.Test
+import kotlin.test.assertFalse
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
@@ -176,6 +177,24 @@ class FollowUpTest {
         assertEquals(1, follow.groupLog().size)
         assertTrue(repo.find("s1-2027-t2")!!.notices.any { it.kind == NoticeKind.Group && it.message.contains("LEARNER 2") })
         assertTrue(repo.find("s1-2027-t3")!!.notices.none { it.kind == NoticeKind.Group })
+    }
+
+    @Test fun `a walk-in parent without an ID can be entered, and the office records the ID later`() = runBlocking<Unit> {
+        val req = ug.bweranyangi.shared.model.WalkInRequest(
+            entryClass = EntryClass.S1, fullName = "Ainembabazi Joan", dateOfBirth = "2014-03-02",
+            guardianName = "Tumwine Godfrey", phone = "0772123456", district = "Bushenyi", previousSchool = "Kizinda P/S",
+            admitNow = false, notifyParent = false,
+        )
+        assertFailsWith<Exception> { service.addWalkIn(req, officer) }               // no NIN, no passport, not ticked
+        val walkIn = service.addWalkIn(req.copy(guardianIdToFollow = true), officer)
+        assertTrue(walkIn.guardian.idPending)
+        assertEquals("ID to follow", walkIn.guardian.idText)
+
+        assertFailsWith<Exception> { service.setParentId(walkIn.id, "CM12", "", officer) } // a wrong NIN is refused
+        val done = service.setParentId(walkIn.id, "cm85 0123 45ab cd", "", officer)!!
+        assertEquals("CM85012345ABCD", done.guardian.nin)
+        assertFalse(done.guardian.idPending)
+        assertEquals("NIN CM85012345ABCD", repo.find(walkIn.id)!!.guardian.idText)
     }
 
     @Test fun `the admissions report counts every class`() {

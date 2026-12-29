@@ -80,6 +80,11 @@ data class ParentNotice(
     val error: String? = null,
     /** Demo mode: shown in the demo phone / inbox instead of really being sent */
     val simulated: Boolean = false,
+    /** The SMS provider's id for the message, to match its delivery report */
+    val providerId: String? = null,
+    /** From the provider's delivery report: "Delivered", "Failed" or blank while waiting */
+    val deliveryStatus: String? = null,
+    val deliveredAt: String? = null,
 )
 
 /**
@@ -138,6 +143,8 @@ data class AdmissionSettings(
     val interviewNote: String = "Please bring the latest report card, a pen, a pencil and a mathematical set.",
     /** Cost of one SMS page, used to price messages to a group */
     val smsCostUgx: Long = 30,
+    /** S.5: girls in S.4 at Bweranyangi now come first on the waiting list and in lists sorted by results */
+    val returningFirst: Boolean = false,
 ) {
     /** The reporting details for a class, blank date when not set */
     fun reportingFor(cls: EntryClass): ReportingInfo = ReportingInfo(
@@ -192,6 +199,14 @@ data class FeeReceiptRequest(
 /** Body of POST /api/v1/applications/{id}/placement - change stream and/or house */
 @Serializable
 data class PlacementRequest(val stream: String?, val house: String?, val room: String? = null)
+
+/** The office confirms (or clears) that an S.5 applicant is in S.4 at Bweranyangi now */
+@Serializable
+data class ReturningRequest(val verified: Boolean)
+
+/** The office records the parent's ID once it is brought in (for applications marked "ID to follow") */
+@Serializable
+data class ParentIdRequest(val nin: String = "", val passport: String = "")
 
 /** Short-lived link key for printable lists (so the session token never appears in a URL) */
 @Serializable

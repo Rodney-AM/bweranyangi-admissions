@@ -93,12 +93,21 @@ data class Guardian(
     val nin: String? = null,
     /** Passport number, only for a parent without a Ugandan national ID */
     val passport: String? = null,
+    /**
+     * The parent has neither a NIN nor a passport yet and will bring an ID to the school
+     * (at the latest on reporting day). The office records it with "Record the parent's ID".
+     */
+    val idToFollow: Boolean = false,
 ) {
-    /** "NIN CM…" or "Passport …" (blank on applications made before IDs were asked) */
+    /** True while the parent's ID is still to come: they chose "ID to follow" and nothing has been recorded */
+    val idPending: Boolean
+        get() = idToFollow && nin.isNullOrBlank() && passport.isNullOrBlank()
+
+    /** "NIN CM…", "Passport …" or "ID to follow" (blank on applications made before IDs were asked) */
     val idText: String
         get() = nin?.takeIf { it.isNotBlank() }?.let { "NIN $it" }
             ?: passport?.takeIf { it.isNotBlank() }?.let { "Passport $it" }
-            ?: ""
+            ?: if (idToFollow) "ID to follow" else ""
 }
 
 /** Primary Leaving Examination results - S.1 applicants */
@@ -138,6 +147,18 @@ data class ALevelChoice(
     val subsidiary: Subsidiary,
 )
 
+/**
+ * An S.5 applicant who is in S.4 at Bweranyangi now. On the full platform she is [verified] against the students
+ * register (same admission number, in S.4, with the same LIN or date of birth); the office can also tick it.
+ */
+@Serializable
+data class ReturningStudent(
+    val admissionNumber: String,
+    val verified: Boolean = false,
+    /** How it was confirmed, e.g. "Students register" or the name of the officer who checked */
+    val verifiedBy: String? = null,
+)
+
 /** S.2-S.4 and S.6 transfer requests */
 @Serializable
 data class TransferDetails(
@@ -159,6 +180,8 @@ data class Application(
     val ple: PleResults? = null,
     val uce: UceResults? = null,
     val aLevel: ALevelChoice? = null,
+    /** S.5 only: she is in S.4 at Bweranyangi now */
+    val returning: ReturningStudent? = null,
     val transfer: TransferDetails? = null,
     /** Stored path of the uploaded result slip / report card */
     val documentPath: String? = null,

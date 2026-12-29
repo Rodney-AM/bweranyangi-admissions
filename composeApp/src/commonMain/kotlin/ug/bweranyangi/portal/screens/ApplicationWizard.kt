@@ -237,6 +237,17 @@ fun ApplicationWizard(
                     { FormField("Parent's National ID number (NIN)", v(Keys.G_NIN), { x -> set(Keys.G_NIN, x) }, errors[Keys.G_NIN], it, placeholder = "CM12345678ABCD", hint = "14 characters on the national ID, starting CM or CF") },
                     { FormField("Passport number", v(Keys.G_PASSPORT), { x -> set(Keys.G_PASSPORT, x) }, errors[Keys.G_PASSPORT], it, required = false, hint = "Only if the parent has no Ugandan national ID") },
                 )
+                val idLater = v(Keys.G_ID_TO_FOLLOW) == "on"
+                Row(
+                    Modifier.fillMaxWidth().clickable { set(Keys.G_ID_TO_FOLLOW, if (idLater) "" else "on"); errors.remove(Keys.G_NIN) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(idLater, { set(Keys.G_ID_TO_FOLLOW, if (it) "on" else ""); errors.remove(Keys.G_NIN) }, colors = CheckboxDefaults.colors(checkedColor = Brand.Crimson))
+                    Text(
+                        "ID to follow: the parent has no NIN or passport yet and will bring an ID to the school by reporting day",
+                        fontSize = 13.sp, color = Brand.Navy900,
+                    )
+                }
                 FieldPair(
                     compact,
                     { FormField("Phone number", v(Keys.G_PHONE), { x -> set(Keys.G_PHONE, x) }, errors[Keys.G_PHONE], it, placeholder = "0772 123456", keyboardType = KeyboardType.Phone) },
@@ -358,6 +369,16 @@ private fun GradeSelect(index: Int, v: (String) -> String, set: (String, String)
 
 @Composable
 private fun UceStep(compact: Boolean, v: (String) -> String, set: (String, String) -> Unit, errors: Map<String, String>) {
+    SectionTitle("Is she in S.4 at Bweranyangi now?")
+    listOf("yes" to "Yes, she is in S.4 at Bweranyangi", "" to "No, she is at another school").forEach { (value, text) ->
+        Row(Modifier.fillMaxWidth().clickable { set(Keys.OWN_STUDENT, value) }, verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(v(Keys.OWN_STUDENT) == value, { set(Keys.OWN_STUDENT, value) }, colors = RadioButtonDefaults.colors(selectedColor = Brand.Crimson))
+            Text(text, color = Brand.Navy900, fontSize = 14.sp)
+        }
+    }
+    if (v(Keys.OWN_STUDENT) == "yes") {
+        FormField("Her Bweranyangi admission number", v(Keys.OWN_ADMISSION), { set(Keys.OWN_ADMISSION, it) }, errors[Keys.OWN_ADMISSION], placeholder = "As on her report card")
+    }
     SectionTitle("Uganda Certificate of Education (UCE) results")
     FormField("O' Level school", v(Keys.UCE_SCHOOL), { set(Keys.UCE_SCHOOL, it) }, errors[Keys.UCE_SCHOOL])
     FieldPair(
@@ -379,7 +400,7 @@ private fun UceStep(compact: Boolean, v: (String) -> String, set: (String, Strin
             { m -> if (pair.size > 1) SelectField(Uce.compulsory[pair[1]], gradeOptions, v(Keys.uceGrade(pair[1])), { x -> set(Keys.uceGrade(pair[1]), x) }, m) },
         )
     }
-    Text("Optional subjects she took (one or two)", color = Brand.Crimson, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+    Text("Optional subjects she took (one to three)", color = Brand.Crimson, fontWeight = FontWeight.Bold, fontSize = 13.sp)
     repeat(Uce.MAX_ELECTIVES) { j ->
         FieldPair(
             compact,
