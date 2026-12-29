@@ -90,6 +90,9 @@ as the website address (it is used in parents' SMS and emails), and let it repub
 - **Scale to zero, up to 3 instances** (`--min-instances 0`, `--max-instances 3`): nothing is kept in memory between
   requests - sessions are in the database and the 30-minute list / result-slip links are signed with
   `BWERAS_SIGNING_KEY` (Secret Manager), so they stay valid across sleep, wake and several instances.
+- **Parents' ID numbers** are encrypted in the database with `BWERAS_DATA_KEY` (secret `bweras-data-key`, made
+  once by setup-cloud.bat or deploy.bat). Never delete or replace that secret: without it the stored ID numbers and
+  those in backups cannot be read. The health check warns if the site runs without it.
 - **Parent SMS / email are sent before the reply** to the browser - Cloud Run gives almost no CPU to work
   left running after a reply, so background sending could be delayed.
 - **Files** go to `BWERAS_DATA_DIR=/data/files` on the Cloud Storage bucket (Cloud Run's own disk is wiped on restart).

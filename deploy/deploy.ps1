@@ -22,6 +22,13 @@ $secrets = @(
     "DATABASE_PASSWORD=bweras-db-password:latest"
 )
 if (Has-Secret "bweras-signing-key") { $secrets += "BWERAS_SIGNING_KEY=bweras-signing-key:latest" }
+# Key that encrypts parents' ID numbers: made on the first deploy that needs it, then NEVER replaced
+if (-not (Has-Secret "bweras-data-key")) {
+    $bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    [Convert]::ToBase64String($bytes) | gcloud secrets create bweras-data-key --data-file=- --replication-policy=automatic --project $PROJECT_ID | Out-Null
+    if ($LASTEXITCODE -eq 0) { Write-Host "  made the key that protects parents' ID numbers (secret bweras-data-key: never delete it)" }
+}
+if (Has-Secret "bweras-data-key") { $secrets += "BWERAS_DATA_KEY=bweras-data-key:latest" }
 if ($SMS_USERNAME -and (Has-Secret "bweras-sms-api-key")) {
     $envVars += "AT_USERNAME=$SMS_USERNAME"
     if ($SMS_SENDER_ID) { $envVars += "AT_SENDER_ID=$SMS_SENDER_ID" }
