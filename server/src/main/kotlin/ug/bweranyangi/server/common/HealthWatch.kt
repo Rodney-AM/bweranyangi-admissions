@@ -70,6 +70,7 @@ class HealthWatch(
             if (freeMb in 0 until DISK_LOW_MB) add("Only $freeMb MB of disk space left")
             if (errors.size >= ERRORS_PER_HOUR) add("${errors.size} errors in the last hour")
             backup?.problem?.let { add(it) }
+            if (!config.isDemo && config.dataKey.isNullOrBlank()) add("Parents' ID numbers are not encrypted: set BWERAS_DATA_KEY in the host's settings")
         }
         return HealthReport(if (problems.isEmpty()) "ok" else "attention", dbOk, freeMb, errors.size, problems, backup?.summary)
     }

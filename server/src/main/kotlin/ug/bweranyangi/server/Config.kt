@@ -50,6 +50,11 @@ data class AppConfig(
     val smsCallbackKey: String? = null,
     /** BWERAS_BACKUP_DIR: where the nightly backup job writes (to report on it); default /data/backups when it exists */
     val backupDir: String? = null,
+    /**
+     * BWERAS_DATA_KEY: encrypts parents' ID numbers in the database (Secret Manager / the host's settings; at least 16
+     * characters). Keep it safe and unchanged: without it the stored ID numbers cannot be read.
+     */
+    val dataKey: String? = null,
 ) {
     val emailEnabled: Boolean get() = !smtpHost.isNullOrBlank() && !smtpUser.isNullOrBlank() && !smtpPassword.isNullOrBlank()
     val usesEmbeddedDb: Boolean get() = databaseUrl.startsWith("jdbc:h2:")
@@ -99,6 +104,7 @@ data class AppConfig(
                 alertEmails = env("BWERAS_ALERT_EMAILS")?.split(',')?.map { it.trim() }?.filter { it.contains('@') }.orEmpty(),
                 resetTwoStep = env("BWERAS_RESET_TWO_STEP"),
                 smsCallbackKey = env("AT_CALLBACK_KEY")?.takeIf { it.length >= 16 },
+                dataKey = env("BWERAS_DATA_KEY"),
                 backupDir = env("BWERAS_BACKUP_DIR") ?: java.io.File(dataDir).absoluteFile.parentFile?.resolve("backups")?.takeIf { it.isDirectory }?.path,
             )
         }

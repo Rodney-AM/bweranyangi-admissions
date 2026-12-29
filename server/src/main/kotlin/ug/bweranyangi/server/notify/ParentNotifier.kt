@@ -12,7 +12,7 @@ import ug.bweranyangi.shared.model.ParentNotice
 /**
  * Sends the two parent messages by SMS and (when the parent gave an address) email:
  * 1. application received - the moment the application is submitted;
- * 2. admitted - pay the commitment fee at the bank, then bring the receipt to collect the admission form.
+ * 2. admitted - pay the commitment fee at the bank, then bring the receipt to collect the admission letter.
  * Returns one [ParentNotice] per message attempted, so the dashboard shows what went out.
  */
 class ParentNotifier(

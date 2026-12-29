@@ -87,6 +87,61 @@ class AdmissionsService(
      */
     var returningCheck: ((Application) -> Boolean)? = null
 
+    // ------------------------------------------------------------------ admission letters
+
+    /** The learner's letter code, made now for learners admitted before letters existed. Null when no letter can be given */
+    fun ensureLetter(id: String): Application? {
+        val app = repo.find(id) ?: return null
+        if (!AdmissionLetters.canIssue(app)) return null
+        if (app.letter != null) return app
+        return repo.save(app.copy(letter = ug.bweranyangi.shared.model.AdmissionLetter(AdmissionLetters.newCode(), now())), history = true)
+    }
+
+    /** The application whose admission letter has this code (typed in any form, or a scanned /verify/... address) */
+    fun findByLetter(raw: String): Application? {
+        val code = ug.bweranyangi.shared.model.LetterCodes.normalise(raw)
+        if (code.length != 10) return null
+        return repo.list(EntryClass.entries).firstOrNull { it.letter?.code == code }
+    }
+
+    /** One learner's admission letter (PDF), or null when she has no place */
+    fun letterPdf(id: String): ByteArray? {
+        val app = ensureLetter(id) ?: return null
+        return AdmissionLetters.pdf(listOf(app), settings(), config.publicUrl, ListBuilder.logo)
+    }
+
+    /** Every admission letter of a class in one PDF (admitted, place not released), in admission number order */
+    fun lettersPdf(cls: EntryClass): ByteArray {
+        val apps = repo.list(listOf(cls)).filter(AdmissionLetters::canIssue).sortedBy { it.admissionNumber }.mapNotNull { ensureLetter(it.id) }
+        return AdmissionLetters.pdf(apps, settings(), config.publicUrl, ListBuilder.logo)
+    }
+
+    /** The fees structure or requirements list of a level, as a headed document */
+    fun schoolDocumentPdf(kind: ug.bweranyangi.shared.model.SchoolDocumentKind, level: ug.bweranyangi.shared.model.SchoolLevel): ByteArray =
+        AdmissionLetters.documentPdf(kind, level, settings(), ListBuilder.logo)
+
+    /** Director of Studies: the fees structure and the requirements list (saved on their own, like the houses) */
+    fun saveSchoolDocuments(r: ug.bweranyangi.shared.model.SchoolDocumentsRequest, by: UserProfile): AdmissionSettings {
+        if (by.role != Role.Admin) throw ForbiddenException("Only the Director of Studies can change the fees structure and the requirements list")
+        val f = r.fees
+        if (f.year !in 2020..2100) throw BadRequestException("Enter the year the fees are for, e.g. ${Admissions.INTAKE_YEAR}")
+        if (f.items.any { it.oLevelUgx < 0 || it.aLevelUgx < 0 || it.oLevelUgx > 50_000_000 || it.aLevelUgx > 50_000_000 }) {
+            throw BadRequestException("Fee amounts must be between 0 and UGX 50,000,000")
+        }
+        val fees = f.copy(
+            items = f.items.map { it.copy(name = it.name.trim().take(80)) }.filter { it.name.isNotEmpty() }.take(60),
+            paymentNote = f.paymentNote.trim().take(800), accounts = f.accounts.trim().take(600), notes = f.notes.trim().take(800),
+        )
+        val req = r.requirements.copy(
+            items = r.requirements.items.map { it.copy(item = it.item.trim().take(100), quantity = it.quantity.trim().take(30), group = it.group.trim().take(40)) }
+                .filter { it.item.isNotEmpty() }.take(150),
+            notes = r.requirements.notes.trim().take(800),
+        )
+        val clean = settings().copy(fees = fees, requirements = req)
+        store(clean)
+        return clean
+    }
+
     /** The office records the parent's NIN (or passport number) once it is brought in, e.g. for "ID to follow" */
     fun setParentId(id: String, nin: String, passport: String, by: UserProfile): Application? {
         val app = repo.find(id) ?: return null
@@ -665,6 +720,25 @@ class AdmissionsService(
     /** The change history of an application, or of the settings ([ChangeHistory.SETTINGS]), newest first */
     fun history(subject: String): List<ug.bweranyangi.shared.model.HistoryEntry> = ChangeHistory.list(db, subject)
 
+    /**
+     * The parent's full ID number, for the Director of Studies only. Every look is written in the application's
+     * history (who and when), so it can be checked later.
+     */
+    fun revealParentId(id: String, by: UserProfile): ug.bweranyangi.shared.model.ParentIdView? {
+        if (by.role != ug.bweranyangi.shared.account.Role.Admin) {
+            throw ForbiddenException("Only the Director of Studies can see a parent's full ID number")
+        }
+        val app = repo.find(id) ?: return null
+        val g = app.guardian
+        if (g.nin.isNullOrBlank() && g.passport.isNullOrBlank()) throw BadRequestException("This application has no parent's ID number")
+        if (ug.bweranyangi.server.common.IdVault.isEncrypted(g.nin) || ug.bweranyangi.server.common.IdVault.isEncrypted(g.passport) || (g.nin == null && g.passport == null)) {
+            throw BadRequestException("The ID number cannot be read: the server's data key (BWERAS_DATA_KEY) has changed")
+        }
+        ChangeHistory.note(db, id, by.fullName, "Parent's ID number viewed")
+        log.info("{} viewed the parent's ID number on {}", by.username, id)
+        return ug.bweranyangi.shared.model.ParentIdView(g.nin, g.passport)
+    }
+
     /** The learner whose commitment fee was already recorded with this receipt number (spaces, dashes and case ignored) */
     fun receiptUsedBy(receipt: String, except: String? = null): Application? {
         val key = receiptKey(receipt).takeIf { it.isNotEmpty() } ?: return null
@@ -790,8 +864,11 @@ class AdmissionsService(
             accountNumber = s.accountNumber.trim().take(40), branch = s.branch.trim().take(80),
             instructions = s.instructions.trim().take(400),
             collectionInstructions = s.collectionInstructions.trim().take(400),
-            // Houses and beds are saved on their own (saveDormitories), so an older settings screen cannot undo them
+            // Houses and beds, and the fees structure and requirements list, are saved on their own, so an older
+            // settings screen cannot undo them
             dormitories = settings().dormitories,
+            fees = settings().fees,
+            requirements = settings().requirements,
             streamCapacity = s.streamCapacity.mapValues { (_, v) -> v.coerceIn(10, 500) },
             places = s.places.mapValues { (_, v) -> v.coerceIn(0, 5000) },
         )

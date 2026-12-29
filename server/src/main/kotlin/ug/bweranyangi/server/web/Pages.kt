@@ -742,7 +742,7 @@ fun FlowContent.admissionsPage(admissionDates: List<SchoolEvent> = emptyList()) 
                 "Fill in the form" to "Learner and parent details, results and choices.",
                 "Upload documents" to "Result slip or report card as a PDF (max 5 MB). Use your phone's scanner to save a photo as a PDF.",
                 "Receive a decision" to "There is no application fee. You get an SMS (and email) confirming receipt, and another when a decision is made.",
-                "Confirm the place" to "If admitted, pay the commitment fee at the bank by the date given, then bring the bank receipt to school to collect the admission form. The fee becomes part of the school fees and is not refundable.",
+                "Confirm the place" to "If admitted, pay the commitment fee at the bank by the date given, then bring the bank receipt to school to collect the admission letter. The fee becomes part of the school fees and is not refundable.",
             ).forEachIndexed { i, (t, d) ->
                 li("step") { span("step-num") { +"${i + 1}" }; p("feature-title") { +t }; p("muted small") { +d } }
             }
@@ -862,7 +862,7 @@ fun FlowContent.faqPage() {
         listOf(
             "When do admissions open?" to "Senior One applications open after PLE results are released and Senior Five applications after UCE results. Transfer places (S.2, S.3, S.4 and S.6) are offered only when vacancies arise.",
             "How do I apply?" to "Apply online at ${School.WEBSITE.removePrefix("https://")}/apply. You will fill in the learner's and parent's details, and upload the result slip or report card. There is no application fee.",
-            "Is there an application fee?" to "No. Applying is free. Only after your daughter is admitted are you asked to pay a commitment fee of ${ParentMessages.ugx(Admissions.COMMITMENT_FEE_UGX)} at the bank by a set date. ${Admissions.COMMITMENT_FEE_POLICY} You then bring the bank receipt to school to collect the admission form.",
+            "Is there an application fee?" to "No. Applying is free. Only after your daughter is admitted are you asked to pay a commitment fee of ${ParentMessages.ugx(Admissions.COMMITMENT_FEE_UGX)} at the bank by a set date. ${Admissions.COMMITMENT_FEE_POLICY} You then bring the bank receipt to school to collect the admission letter.",
             "What are the cut-off points?" to "Cut-off points are announced after the national results are released. They will be shown on the Admissions page.",
             "How will I know whether my daughter has been admitted?" to "You receive an SMS and email (if you gave one) from the Admissions Office. You can also use 'Track application' with your reference number and phone number, which shows the commitment fee and bank details once she is admitted.",
             "What does she need to join S.5?" to "New UCE results (${Uce.FIRST_NEW_YEAR} or later). For a science combination she needs B or better in each of its subjects; for a humanities combination, C or better. She can only take subjects she took at O' Level, except Economics, which needs C or better in Mathematics.",

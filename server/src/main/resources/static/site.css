@@ -633,3 +633,8 @@ figcaption { font-size: .8rem; color: var(--muted); margin-top: 8px; }
 
 /* Anything the scripts hide stays hidden, whatever its display rule */
 [hidden] { display: none !important; }
+
+/* Admission letter check (/verify) */
+table.details { width: 100%; border-collapse: collapse; margin: 8px 0 6px; font-size: .95rem; }
+table.details th { text-align: left; font-weight: 600; color: #5a5775; padding: 8px 12px 8px 0; width: 42%; border-bottom: 1px solid #ebe7f0; }
+table.details td { padding: 8px 0; color: #1d1a33; border-bottom: 1px solid #ebe7f0; overflow-wrap: anywhere; }

@@ -21,7 +21,7 @@ class EmailLayoutTest {
     private val track = "https://portal.bweranyangigirls.sc.ug/track"
     private val s = AdmissionSettings(
         oLevelFeeUgx = 300_000, aLevelFeeUgx = 300_000, bankName = "Stanbic Bank", accountName = "Bweranyangi Girls' Secondary School",
-        accountNumber = "9030012345678", branch = "Bushenyi", collectionInstructions = "collect the admission form from the school office, monday to friday, 8 am to 5 pm",
+        accountNumber = "9030012345678", branch = "Bushenyi", collectionInstructions = "collect the admission letter from the school office, monday to friday, 8 am to 5 pm",
     )
     private val app = Application(
         id = "s1-2027-b7bf65cf", entryClass = EntryClass.S1,

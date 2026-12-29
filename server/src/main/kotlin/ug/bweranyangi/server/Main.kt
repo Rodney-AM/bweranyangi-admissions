@@ -117,6 +117,14 @@ fun Application.bwerasModule(config: AppConfig) {
     val db = DatabaseFactory.init(config)
     ug.bweranyangi.server.db.FileMirror.init(db, config)
     val repo = ApplicationRepository(db)
+    // Parents' ID numbers: encrypted in the database (BWERAS_DATA_KEY), hidden in old history lines
+    ug.bweranyangi.server.common.IdVault.configure(config.dataKey, config.dataDir, config.isDemo)
+    runCatching {
+        val sealed = repo.sealStoredIds()
+        if (sealed > 0) log.info("Encrypted the parent's ID number on {} applications", sealed)
+        val hidden = ug.bweranyangi.server.admissions.hideIdsInOldHistory(db)
+        if (hidden > 0) log.info("Hid parents' ID numbers in {} history lines", hidden)
+    }.onFailure { log.warn("Could not protect stored ID numbers", it) }
     val smsService = SmsService(config)
     val emailService = EmailService(config)
     val notifier = ParentNotifier(smsService, emailService, simulate = config.isDemo)

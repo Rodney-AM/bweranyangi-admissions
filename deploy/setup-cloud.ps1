@@ -86,6 +86,12 @@ if (-not (Has-Secret "bweras-signing-key")) {
     $bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
     Put-Secret "bweras-signing-key" ([Convert]::ToBase64String($bytes))
 }
+# Key that encrypts parents' ID numbers in the database. Made once and NEVER replaced:
+# with a different key the stored ID numbers can no longer be read.
+if (-not (Has-Secret "bweras-data-key")) {
+    $bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    Put-Secret "bweras-data-key" ([Convert]::ToBase64String($bytes))
+}
 
 if ($SMS_USERNAME) {
     Step "SMS (Africa's Talking)"

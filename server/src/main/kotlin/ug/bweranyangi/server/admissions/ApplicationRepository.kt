@@ -9,6 +9,7 @@ import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
+import ug.bweranyangi.server.common.IdVault
 import ug.bweranyangi.server.db.ApplicationsTable
 import ug.bweranyangi.shared.api.BwerasJson
 import ug.bweranyangi.shared.model.Application
@@ -23,10 +24,13 @@ class ApplicationRepository(private val db: Database) {
     fun save(app: Application, history: Boolean = true): Application = transaction(db) {
         val before = ApplicationsTable.select(ApplicationsTable.payload).where { ApplicationsTable.id eq app.id }.firstOrNull()?.get(ApplicationsTable.payload)
         val exists = before != null
-        val json = BwerasJson.encodeToString(Application.serializer(), app)
+        // The history compares plain values (ID numbers are hidden there); the database keeps them encrypted
+        val plain = BwerasJson.encodeToString(Application.serializer(), IdVault.open(app))
+        val json = BwerasJson.encodeToString(Application.serializer(), IdVault.seal(app))
         if (history) {
+            val old = before?.let { BwerasJson.encodeToString(Application.serializer(), IdVault.open(BwerasJson.decodeFromString(Application.serializer(), it))) }
             ChangeHistory.record(
-                app.id, before?.let { BwerasJson.parseToJsonElement(it) }, BwerasJson.parseToJsonElement(json),
+                app.id, old?.let { BwerasJson.parseToJsonElement(it) }, BwerasJson.parseToJsonElement(plain),
                 ChangeHistory.whoForApplication(isNew = !exists),
             )
         }
@@ -92,5 +96,27 @@ class ApplicationRepository(private val db: Database) {
     }
 
     private fun ResultRow.toApplication(): Application =
-        BwerasJson.decodeFromString(Application.serializer(), this[ApplicationsTable.payload])
+        IdVault.open(BwerasJson.decodeFromString(Application.serializer(), this[ApplicationsTable.payload]))
+
+    /**
+     * Start-up: encrypts parents' ID numbers saved before encryption was switched on (no history line).
+     * Returns how many applications were updated.
+     */
+    fun sealStoredIds(): Int {
+        if (!IdVault.enabled) return 0
+        val rows = transaction(db) { ApplicationsTable.select(ApplicationsTable.id, ApplicationsTable.payload).map { it[ApplicationsTable.id] to it[ApplicationsTable.payload] } }
+        var n = 0
+        rows.forEach { (id, payload) ->
+            val app = BwerasJson.decodeFromString(Application.serializer(), payload)
+            val g = app.guardian
+            val plainNin = !g.nin.isNullOrBlank() && !IdVault.isEncrypted(g.nin)
+            val plainPassport = !g.passport.isNullOrBlank() && !IdVault.isEncrypted(g.passport)
+            if (plainNin || plainPassport) {
+                val json = BwerasJson.encodeToString(Application.serializer(), IdVault.seal(app))
+                transaction(db) { ApplicationsTable.update({ ApplicationsTable.id eq id }) { it[ApplicationsTable.payload] = json } }
+                n++
+            }
+        }
+        return n
+    }
 }
