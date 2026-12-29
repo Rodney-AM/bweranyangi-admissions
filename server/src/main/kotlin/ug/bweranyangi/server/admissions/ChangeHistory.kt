@@ -11,6 +11,8 @@ import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.Table
 import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.deleteWhere
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
 import org.jetbrains.exposed.sql.or
 import org.jetbrains.exposed.sql.update
 import org.jetbrains.exposed.sql.selectAll
@@ -178,6 +180,11 @@ object ChangeHistory {
             it[HistoryTable.action] = action.take(300)
             it[HistoryTable.changes] = "[]"
         }
+    }
+
+    /** Removes the history of deleted applications */
+    fun forget(db: Database, subjects: Collection<String>) = transaction(db) {
+        subjects.toList().chunked(500).forEach { part -> HistoryTable.deleteWhere { HistoryTable.subject inList part } }
     }
 
     fun list(db: Database, subject: String, limit: Int = 300): List<HistoryEntry> = transaction(db) {

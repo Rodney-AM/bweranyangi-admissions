@@ -80,6 +80,11 @@ class ApplicationRepository(private val db: Database) {
         ids.filter { it.startsWith("demo-") }.chunked(500).sumOf { part -> ApplicationsTable.deleteWhere { ApplicationsTable.id inList part } }
     }
 
+    /** Deletes applications for good (the clean-out). Returns how many were removed. */
+    fun delete(ids: Collection<String>): Int = transaction(db) {
+        ids.toList().chunked(500).sumOf { part -> ApplicationsTable.deleteWhere { ApplicationsTable.id inList part } }
+    }
+
     fun count(): Long = transaction(db) { ApplicationsTable.selectAll().count() }
 
     /** Every admission number given in a class (admitted, released or not admitted later) */

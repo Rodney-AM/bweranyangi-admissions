@@ -476,6 +476,16 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
                 ParentIdRow(app, b) { nin, passport ->
                     act(app, { u -> "${u.learner.fullName}: parent's ID recorded (${u.guardian.idText})." }) { api.setParentId(app.id, nin, passport) }
                 }
+                ContactRow(app, b, sv?.smsEnabled == true) { r ->
+                    act(app, { u ->
+                        val sent = u.notices.drop(app.notices.size).firstOrNull()
+                        "${u.learner.fullName}: contact details saved." + when {
+                            sent == null -> ""
+                            sent.delivered -> " SMS sent again to ${sent.to}."
+                            else -> " The SMS to ${sent.to} was not delivered either (${noticeText(sent)}). Please call the parent."
+                        }
+                    }) { api.updateContact(app.id, r) }
+                }
                 InterviewSection(
                     app, b, today, sv?.settings?.interviewPlace ?: "Admissions Office", sv?.settings?.interviewNote.orEmpty(),
                     onSchedule = { r -> act(app, { u -> "${u.learner.fullName}: ${u.interview?.kind?.label?.lowercase() ?: "interview"} set for ${u.interview?.date?.let(ParentMessages::prettyDate) ?: ""}" + if (r.notifyParent) ", parent told." else "." }) { api.scheduleInterview(app.id, r) } },
@@ -1600,6 +1610,56 @@ private fun ParentIdRow(app: Application, busy: Boolean, onSave: (String, String
     }
 }
 
+/**
+ * Correct the parent's phone numbers and email (a mistyped number means no SMS reaches the parent). Opens by itself when
+ * the last SMS was not delivered; can send that SMS again to the corrected number.
+ */
+@Composable
+private fun ContactRow(app: Application, busy: Boolean, smsEnabled: Boolean, onSave: (ug.bweranyangi.shared.model.ContactRequest) -> Unit) {
+    val lastSms = app.notices.filter { it.channel == NoticeChannel.Sms }.maxByOrNull { it.at }
+    val failed = lastSms != null && !lastSms.delivered
+    var open by remember(app.id, app.updatedAt) { mutableStateOf(failed) }
+    var phone by remember(app.id, app.updatedAt) { mutableStateOf(app.guardian.phone) }
+    var alt by remember(app.id, app.updatedAt) { mutableStateOf(app.guardian.altPhone.orEmpty()) }
+    var email by remember(app.id, app.updatedAt) { mutableStateOf(app.guardian.email.orEmpty()) }
+    var resend by remember(app.id, app.updatedAt) { mutableStateOf(failed) }
+    val v = ug.bweranyangi.shared.validation.ApplicationValidator
+    val problem = v.contactError(v.normalisePhone(phone.trim()), alt.trim().takeIf { it.isNotEmpty() }?.let { v.normalisePhone(it) }.orEmpty(), email.trim())
+    if (!open) {
+        Text(
+            "Correct the parent's phone or email", color = Brand.Navy900, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clickable { open = true },
+        )
+        return
+    }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (failed) Brand.ErrBg else Brand.Navy50).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("Parent's phone and email", color = Brand.Navy900, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        Text(
+            if (failed) "The last SMS to ${lastSms!!.to} was not delivered (${noticeText(lastSms)}). Check the number with the parent, correct it here and send the SMS again."
+            else "Correct a number or email the parent gave wrongly. Each change is written in the change history.",
+            color = Brand.Navy900, fontSize = 12.sp,
+        )
+        FormField("Phone number", phone, { phone = it.take(20) }, null, keyboardType = KeyboardType.Phone, placeholder = "0772 123456")
+        FormField("Other phone number", alt, { alt = it.take(20) }, null, required = false, keyboardType = KeyboardType.Phone)
+        FormField("Email", email, { email = it.take(120) }, null, required = false, keyboardType = KeyboardType.Email)
+        if (lastSms != null && smsEnabled) Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = resend, onCheckedChange = { resend = it })
+            Text("Send the last SMS (${lastSms.kind.label.lowercase()}) again to the number above", fontSize = 12.sp, color = Brand.Navy900)
+        }
+        problem?.let { Text(it, color = Brand.Err, fontSize = 12.sp) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = { onSave(ug.bweranyangi.shared.model.ContactRequest(phone.trim(), alt.trim(), email.trim(), resendLastSms = resend && lastSms != null && smsEnabled)) },
+                enabled = !busy && problem == null,
+            ) { Text(if (resend && lastSms != null && smsEnabled) "Save and send again" else "Save") }
+            TextButton(onClick = { open = false }) { Text("Cancel") }
+        }
+    }
+}
+
 /** S.5: she says she is in S.4 at Bweranyangi now. Confirmed by the students register (full platform) or by the office */
 @Composable
 private fun ReturningRow(app: Application, busy: Boolean, onSet: (Boolean) -> Unit) {
@@ -1727,6 +1787,8 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
     var interviewPlace by remember(s) { mutableStateOf(s.interviewPlace) }
     var interviewNote by remember(s) { mutableStateOf(s.interviewNote) }
     var smsCost by remember(s) { mutableStateOf(s.smsCostUgx.toString()) }
+    var reportingReminders by remember(s) { mutableStateOf(s.reportingReminders) }
+    var keepMonths by remember(s) { mutableStateOf(s.deleteUnsuccessfulAfterMonths.toString()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -1837,12 +1899,31 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
         }
         FormField("Reporting time", reportingTime, { reportingTime = it.take(60) }, null, required = false)
         FormField("What to bring (one item per line)", whatToBring, { whatToBring = it.take(1500) }, null, required = false, singleLine = false)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = reportingReminders, onCheckedChange = { reportingReminders = it })
+            Text(
+                "Remind the parents of confirmed girls 7 days and 2 days before reporting day, with the date, the time and her own list of what to bring",
+                fontSize = 13.sp, color = Brand.Navy900,
+            )
+        }
 
         Text("Interviews and tests", fontWeight = FontWeight.Bold, color = Brand.Navy900, fontSize = 15.sp)
         FieldPair(
             compact,
             { m -> FormField("Usual place", interviewPlace, { interviewPlace = it.take(80) }, null, m, required = false) },
             { m -> FormField("Usual note for the parent", interviewNote, { interviewNote = it.take(240) }, null, m, required = false) },
+        )
+
+        Text("Old applications", fontWeight = FontWeight.Bold, color = Brand.Navy900, fontSize = 15.sp)
+        Text(
+            "Applications that did not end in a place (not admitted, waiting list, released places, unsent drafts) are deleted with their " +
+                "uploaded result slips, parents' ID numbers and history, this many months after they last changed. Girls who were admitted are never deleted.",
+            color = Brand.Navy900, fontSize = 13.sp,
+        )
+        FieldPair(
+            compact,
+            { m -> FormField("Delete them after (months)", keepMonths, { keepMonths = it.filter(Char::isDigit).take(2) }, null, m, keyboardType = KeyboardType.Number, hint = "0 = keep them; 12 is usual") },
+            { m -> CleanupStatus(api, s, m) },
         )
 
         error?.let { Notice(it, Brand.ErrBg, Brand.Err) }
@@ -1869,6 +1950,8 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
                                         reportingTime = reportingTime.trim().ifEmpty { "8:00 am to 5:00 pm" },
                                         whatToBring = whatToBring.trim(), interviewPlace = interviewPlace.trim().ifEmpty { "Admissions Office" },
                                         interviewNote = interviewNote.trim(), smsCostUgx = smsCost.toLongOrNull() ?: 30,
+                                        reportingReminders = reportingReminders,
+                                        deleteUnsuccessfulAfterMonths = (keepMonths.toIntOrNull() ?: 12).coerceIn(0, 60),
                                     ),
                                 ),
                             )
@@ -1886,6 +1969,44 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
         }
         HorizontalDivider(color = Brand.Navy100)
         ChangeHistorySection("Settings history: who changed fees, deadlines, places and bank details", s) { api.settingsHistory() }
+    }
+}
+
+/** What the clean-out of old applications will delete next, when it last ran, and "Delete them now" */
+@Composable
+private fun CleanupStatus(api: BwerasApi, settings: AdmissionSettings, modifier: Modifier) {
+    val scope = rememberCoroutineScope()
+    var info by remember(settings) { mutableStateOf<ug.bweranyangi.shared.model.CleanupInfo?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var confirm by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(settings) { runCatching { api.cleanupInfo() }.onSuccess { info = it }.onFailure { problem = friendlyError(it) } }
+    Column(modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val i = info
+        when {
+            i == null -> Text(problem ?: "Checking…", color = if (problem != null) Brand.Err else Brand.Muted, fontSize = 12.sp)
+            i.months == 0 -> Text("Switched off: nothing is deleted.", color = Brand.Muted, fontSize = 12.sp)
+            i.due == 0 -> Text("Nothing is due for deletion now (checked once a day).", color = Brand.Muted, fontSize = 12.sp)
+            else -> Text(
+                "${i.due} application${if (i.due == 1) " is" else "s are"} due for deletion (" + i.dueByClass.joinToString(", ") { "${it.label}: ${it.count}" } + "). They are deleted automatically within a day.",
+                color = Brand.Navy900, fontSize = 12.sp,
+            )
+        }
+        i?.lastRunAt?.let { Text("Last deleted: ${i.lastDeleted} on ${ParentMessages.prettyDate(it)}", color = Brand.Muted, fontSize = 12.sp) }
+        if (i != null && i.due > 0) {
+            if (!confirm) Text("Delete them now", color = Brand.Err, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { confirm = true })
+            else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Delete ${i.due} for good? This cannot be undone.", color = Brand.Err, fontSize = 12.sp)
+                TextButton(enabled = !busy, onClick = {
+                    busy = true
+                    scope.launch {
+                        runCatching { api.runCleanup() }.onSuccess { info = it; confirm = false }.onFailure { problem = friendlyError(it) }
+                        busy = false
+                    }
+                }) { Text(if (busy) "Deleting…" else "Delete", color = Brand.Err) }
+                TextButton(onClick = { confirm = false }) { Text("Cancel") }
+            }
+        }
     }
 }
 

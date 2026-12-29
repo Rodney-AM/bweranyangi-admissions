@@ -72,6 +72,11 @@ class ParentNotifier(
 
     /** The same SMS again (an automatic retry of one that was not delivered); null when SMS is not set up */
     suspend fun smsAgain(app: Application, kind: NoticeKind, text: String, by: String): ParentNotice? {
+        if (!sms.enabled && simulateSms) {
+            val now = Instant.now().toString()
+            DemoOutbox.add("sms", app.guardian.phone, app.guardian.fullName, null, text, now, kind.label, app.id)
+            return ParentNotice(NoticeChannel.Sms, kind, app.guardian.phone, text, now, by, delivered = true, simulated = true)
+        }
         if (!sms.enabled) return null
         val r = sms.send(app.guardian.phone, text)
         return ParentNotice(NoticeChannel.Sms, kind, app.guardian.phone, text, Instant.now().toString(), by, r.sent, r.error, providerId = r.messageId)

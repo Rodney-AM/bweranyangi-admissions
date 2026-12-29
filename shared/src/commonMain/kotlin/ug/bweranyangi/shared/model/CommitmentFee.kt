@@ -64,6 +64,8 @@ enum class NoticeKind(val label: String) {
     Interview("Interview or test"),
     /** A message the school sent to a group of parents */
     Group("Message from the school"),
+    /** Reporting day is near: the date, the time and what to bring */
+    ReportingReminder("Reporting day reminder"),
 }
 
 /** A message sent to the parent (or a note that the office told them itself) */
@@ -148,6 +150,10 @@ data class AdmissionSettings(
     /** The fees structure and the requirements list, printed with each admission letter (saved on their own) */
     val fees: FeesStructure = FeesStructure(),
     val requirements: RequirementsList = RequirementsList(),
+    /** Remind the parents of confirmed girls 7 days and 2 days before reporting day (SMS and email) */
+    val reportingReminders: Boolean = true,
+    /** Applications that did not end in a place are deleted this many months after the last change (0 = keep them) */
+    val deleteUnsuccessfulAfterMonths: Int = 12,
 ) {
     /** The reporting details for a class, blank date when not set */
     fun reportingFor(cls: EntryClass): ReportingInfo = ReportingInfo(
@@ -210,6 +216,28 @@ data class ReturningRequest(val verified: Boolean)
 /** The office records the parent's ID once it is brought in (for applications marked "ID to follow") */
 @Serializable
 data class ParentIdRequest(val nin: String = "", val passport: String = "")
+
+/** The office corrects the parent's phone numbers and email (POST /api/v1/applications/{id}/contact) */
+@Serializable
+data class ContactRequest(
+    val phone: String,
+    val altPhone: String = "",
+    val email: String = "",
+    /** Send the last SMS again to the corrected number */
+    val resendLastSms: Boolean = false,
+)
+
+/** What the clean-out of old applications will delete next, and what it did last */
+@Serializable
+data class CleanupInfo(
+    /** 0 = switched off */
+    val months: Int,
+    /** Applications that would be deleted if it ran now */
+    val due: Int,
+    val dueByClass: List<CountRow> = emptyList(),
+    val lastRunAt: String? = null,
+    val lastDeleted: Int = 0,
+)
 
 /** Reporting day: the code on an admission letter, typed or from a QR scanner */
 @Serializable

@@ -119,6 +119,15 @@ object ApplicationValidator {
         if (l.religion !in School.religions) e["learner.religion"] = "Select religion / denomination"
     }
 
+    /** The first problem with corrected contact details (numbers already normalised), or null */
+    fun contactError(phone: String, altPhone: String, mail: String): String? = when {
+        !ugPhone.matches(phone) -> "Enter a Ugandan mobile number for the parent, e.g. 0772 123456"
+        altPhone.isNotBlank() && !ugPhone.matches(altPhone) -> "The other phone number is not a valid Ugandan number"
+        altPhone.isNotBlank() && altPhone == phone -> "The other phone number is the same as the main one"
+        mail.isNotBlank() && !email.matches(mail.trim()) -> "Enter a valid email address, or leave it blank"
+        else -> null
+    }
+
     private fun validateGuardian(g: Guardian, e: MutableMap<String, String>) {
         if (!namePattern.matches(g.fullName.trim())) e["guardian.fullName"] = "Enter the parent / guardian's full name"
         if (g.relationship.trim().length < 2) e["guardian.relationship"] = "Relationship is required (e.g. Mother)"

@@ -203,6 +203,8 @@ fun Application.bwerasModule(config: AppConfig) {
             kotlinx.coroutines.delay(5 * 60_000L)
             runCatching { followUp.sendFeeReminders() }.onFailure { log.warn("Fee reminders failed", it) }
             runCatching { followUp.retryFailedSms() }.onFailure { log.warn("SMS retries failed", it) }
+            runCatching { followUp.sendReportingReminders() }.onFailure { log.warn("Reporting day reminders failed", it) }
+            runCatching { followUp.cleanOut("Automatic clean-out") }.onFailure { log.warn("Clean-out of old applications failed", it) }
             kotlinx.coroutines.delay(55 * 60_000L)
         }
     }

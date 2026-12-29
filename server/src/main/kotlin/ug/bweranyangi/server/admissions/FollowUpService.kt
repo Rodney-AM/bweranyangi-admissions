@@ -28,6 +28,8 @@ import ug.bweranyangi.shared.model.Application
 import ug.bweranyangi.shared.model.ApplicationSource
 import ug.bweranyangi.shared.model.ApplicationStatus
 import ug.bweranyangi.shared.model.CountRow
+import ug.bweranyangi.shared.model.CleanupInfo
+import ug.bweranyangi.shared.model.NotTakenUpRow
 import ug.bweranyangi.shared.model.DuplicateHint
 import ug.bweranyangi.shared.model.EntryClass
 import ug.bweranyangi.shared.model.FollowUpMessages
@@ -150,6 +152,101 @@ class FollowUpService(
     private fun toldRecently(app: Application): Boolean {
         val told = app.notices.filter { it.kind == NoticeKind.Admission }.maxOfOrNull { it.at } ?: return false
         return runCatching { Instant.parse(told).isAfter(Instant.now().minusSeconds(2 * 24 * 3600)) }.getOrDefault(false)
+    }
+
+    // ======================================================================== reporting day reminders
+
+    @Volatile private var lastReportingRun = 0L
+
+    /**
+     * Reminds the parents of confirmed girls who have not reported: 7 days before reporting day (not when the place was
+     * confirmed in the last 2 days, since that message had the date) and 2 days before. SMS and email, 8 am to 7 pm,
+     * once each per reporting date (a new date brings new reminders). Returns how many parents were reminded.
+     */
+    suspend fun sendReportingReminders(force: Boolean = false): Int {
+        val nowMs = System.currentTimeMillis()
+        if (!force && nowMs - lastReportingRun < 30 * 60_000L) return 0
+        lastReportingRun = nowMs
+        val s = service.settings()
+        if (!s.reportingReminders || !notifier.anyEnabled) return 0
+        if (clock().hour !in 8..18) return 0
+        val today = clock().toLocalDate()
+        var sent = 0
+        for (app in all().filter { it.placeConfirmed && it.reportedAt == null && it.released == null }) {
+            val r = s.reportingFor(app.entryClass)
+            val day = runCatching { LocalDate.parse(r.date) }.getOrNull() ?: continue
+            val left = java.time.temporal.ChronoUnit.DAYS.between(today, day)
+            val k7 = "${r.date}:7"
+            val k2 = "${r.date}:2"
+            val key = when {
+                left in 0..2 && k2 !in app.reportingReminders -> k2
+                left in 3..7 && k7 !in app.reportingReminders && k2 !in app.reportingReminders && !confirmedRecently(app) -> k7
+                else -> null
+            } ?: continue
+            val notices = notifier.custom(
+                app, NoticeKind.ReportingReminder,
+                FollowUpMessages.reportingReminderSms(app, r),
+                FollowUpMessages.reportingReminderEmail(app, r, s),
+                by = null,
+            )
+            val latest = repo.find(app.id) ?: continue
+            repo.save(latest.copy(reportingReminders = latest.reportingReminders + key, notices = latest.notices + notices, updatedAt = now()))
+            if (notices.any { it.delivered }) sent++
+        }
+        if (sent > 0) log.info("Sent {} reporting day reminder(s)", sent)
+        return sent
+    }
+
+    /** The place-confirmed message (with the reporting date) went out less than 2 days ago */
+    private fun confirmedRecently(app: Application): Boolean {
+        val told = app.notices.filter { it.kind == NoticeKind.Confirmed }.maxOfOrNull { it.at } ?: return false
+        return runCatching { Instant.parse(told).isAfter(Instant.now().minusSeconds(2 * 24 * 3600)) }.getOrDefault(false)
+    }
+
+    // ======================================================================== clean-out of old applications
+
+    @Volatile private var lastCleanupRun = 0L
+
+    /** Did not end in a place: not admitted, on the waiting list, a released place, or a draft never sent */
+    private fun unsuccessful(a: Application) =
+        a.released != null || a.status == ApplicationStatus.Rejected || a.status == ApplicationStatus.Waitlisted || a.status == ApplicationStatus.Draft
+
+    /** Applications the clean-out would delete now: unsuccessful, and last changed more than [months] months ago */
+    fun cleanupDue(months: Int = service.settings().deleteUnsuccessfulAfterMonths): List<Application> {
+        if (months <= 0) return emptyList()
+        val cutoff = clock().minusMonths(months.toLong()).toInstant()
+        return all().filter { a -> unsuccessful(a) && runCatching { Instant.parse(a.updatedAt).isBefore(cutoff) }.getOrDefault(false) }
+    }
+
+    fun cleanupInfo(): CleanupInfo {
+        val months = service.settings().deleteUnsuccessfulAfterMonths
+        val due = cleanupDue(months)
+        val last = ChangeHistory.list(db, CLEANUP_SUBJECT, 1).firstOrNull()
+        return CleanupInfo(
+            months = months,
+            due = due.size,
+            dueByClass = due.groupBy { it.entryClass }.toSortedMap().map { (c, v) -> CountRow(c.label, v.size) },
+            lastRunAt = last?.at,
+            lastDeleted = last?.action?.let { Regex("\\d+").find(it)?.value?.toIntOrNull() } ?: 0,
+        )
+    }
+
+    /**
+     * Deletes the applications that are due (records, uploaded files and history), and notes how many in the clean-out
+     * history (no names). Automatic runs ([force] = false) happen at most once a day. Returns how many were deleted.
+     */
+    fun cleanOut(by: String, force: Boolean = false): Int {
+        val nowMs = System.currentTimeMillis()
+        if (!force && nowMs - lastCleanupRun < 20 * 3600_000L) return 0
+        lastCleanupRun = nowMs
+        val months = service.settings().deleteUnsuccessfulAfterMonths
+        val due = cleanupDue(months)
+        if (due.isEmpty()) return 0
+        val n = service.deleteApplications(due.map { it.id })
+        val byClass = due.groupBy { it.entryClass }.toSortedMap().entries.joinToString(", ") { (c, v) -> "${c.label}: ${v.size}" }
+        ChangeHistory.note(db, CLEANUP_SUBJECT, by, "Deleted $n application${if (n == 1) "" else "s"} that did not end in a place ($byClass), last changed more than $months months ago")
+        log.info("Clean-out: deleted {} old applications ({})", n, byClass)
+        return n
     }
 
     // ======================================================================== releasing a place, the waiting list
@@ -432,8 +529,8 @@ class FollowUpService(
             released = list.count { it.released != null },
             feeCollectedUgx = list.filter { it.placeConfirmed }.sumOf { it.commitmentFee?.amountPaidUgx ?: 0L },
         )
-        fun counts(key: (Application) -> String): List<CountRow> = apps.groupBy { key(it).trim().ifEmpty { "Not given" } }
-            .map { (k, v) -> CountRow(k, v.size, v.count { it.status == ApplicationStatus.Admitted }) }
+        fun counts(list: List<Application> = apps, key: (Application) -> String): List<CountRow> = list.groupBy { key(it).trim().ifEmpty { "Not given" } }
+            .map { (k, v) -> CountRow(k, v.size, v.count { it.status == ApplicationStatus.Admitted }, v.count { it.placeConfirmed }, v.count { it.reported }) }
             .sortedWith(compareByDescending<CountRow> { it.count }.thenBy { it.label.lowercase() })
         val school: (Application) -> String = { a ->
             (a.ple?.primarySchool ?: a.uce?.previousSchool ?: a.transfer?.currentSchool ?: a.walkIn?.previousSchool).orEmpty()
@@ -447,17 +544,38 @@ class FollowUpService(
         val s5 = apps.filter { it.entryClass == EntryClass.S5 }
         val s5Combination: (Application) -> String = { a -> (a.aLevel?.combinationCode ?: a.walkIn?.combination).orEmpty().ifBlank { "Not given" } }
         val grades = listOf(
-            GradeSpread(EntryClass.S1.label, "PLE division", s1.groupBy(s1Division).map { (k, v) -> CountRow(k, v.size, v.count { it.status == ApplicationStatus.Admitted }) }.sortedBy { it.label }),
-            GradeSpread(EntryClass.S5.label, "Combination", s5.groupBy(s5Combination).map { (k, v) -> CountRow(k, v.size, v.count { it.status == ApplicationStatus.Admitted }) }.sortedBy { it.label }),
+            GradeSpread(EntryClass.S1.label, "PLE division", s1.groupBy(s1Division).map { (k, v) -> CountRow(k, v.size, v.count { it.status == ApplicationStatus.Admitted }, v.count { it.placeConfirmed }, v.count { it.reported }) }.sortedBy { it.label }),
+            GradeSpread(EntryClass.S5.label, "Combination", s5.groupBy(s5Combination).map { (k, v) -> CountRow(k, v.size, v.count { it.status == ApplicationStatus.Admitted }, v.count { it.placeConfirmed }, v.count { it.reported }) }.sortedBy { it.label }),
         )
         val classes = EntryClass.entries.map { c -> row(c.label, apps.filter { it.entryClass == c }) }
+        val settings = service.settings()
+        val todayIso = today()
+        fun notTaken(label: String, list: List<Application>, reportingDate: String?) = NotTakenUpRow(
+            classLabel = label,
+            offered = list.count { it.status == ApplicationStatus.Admitted || it.released != null },
+            confirmed = list.count { it.placeConfirmed },
+            feeNotPaid = list.count { it.released?.reason == ReleaseReason.FeeNotPaid },
+            withdrew = list.count { it.released?.reason == ReleaseReason.Withdrawn },
+            otherReason = list.count { it.released?.reason == ReleaseReason.Other },
+            stillUnpaid = list.count { it.status == ApplicationStatus.Admitted && !it.placeConfirmed && it.released == null },
+            didNotReport = list.count { a ->
+                val d = reportingDate ?: settings.reportingDates[a.entryClass.label].orEmpty()
+                a.placeConfirmed && !a.reported && d.length == 10 && d < todayIso
+            },
+        )
+        val notTakenUp = EntryClass.entries.map { c -> notTaken(c.label, apps.filter { it.entryClass == c }, settings.reportingDates[c.label].orEmpty()) }
+            .filter { it.offered > 0 }
+            .let { rows -> if (rows.isEmpty()) rows else rows + notTaken("All classes", apps, null) }
         return AdmissionsReport(
             intakeYear = Admissions.INTAKE_YEAR,
             classes = classes,
             total = row("All classes", apps),
             districts = counts { it.guardian.district },
-            schools = counts(school).take(40),
+            schools = counts(key = school).take(40),
             grades = grades,
+            primarySchools = counts(s1, school).take(40),
+            oLevelSchools = counts(s5, school).take(40),
+            notTakenUp = notTakenUp,
             generatedAt = now(),
         )
     }
@@ -465,6 +583,8 @@ class FollowUpService(
     companion object {
         val KAMPALA: ZoneId = ZoneId.of("Africa/Kampala")
         const val LOG_KIND = "ADMISSIONS-MSG"
+        /** The history subject of the clean-out's notes */
+        const val CLEANUP_SUBJECT = "admissions-cleanout"
     }
 }
 

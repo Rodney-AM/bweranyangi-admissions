@@ -154,6 +154,36 @@ class AdmissionsService(
         return repo.save(app.copy(guardian = g, updatedAt = now()), history = true)
     }
 
+    /**
+     * The office corrects the parent's phone numbers and email (every change is in the history). With [ContactRequest.resendLastSms]
+     * the last SMS the school sent is sent again, word for word, to the corrected number.
+     */
+    suspend fun updateContact(id: String, r: ug.bweranyangi.shared.model.ContactRequest, by: UserProfile): Application? {
+        val app = repo.find(id) ?: return null
+        val v = ug.bweranyangi.shared.validation.ApplicationValidator
+        val phone = v.normalisePhone(r.phone.trim())
+        val alt = r.altPhone.trim().takeIf { it.isNotEmpty() }?.let { v.normalisePhone(it) }.orEmpty()
+        val mail = r.email.trim()
+        v.contactError(phone, alt, mail)?.let { throw BadRequestException(it) }
+        val g = app.guardian.copy(phone = phone, altPhone = alt.ifEmpty { null }, email = mail.ifEmpty { null })
+        val last = app.notices.filter { it.channel == NoticeChannel.Sms }.maxByOrNull { it.at }
+        if (r.resendLastSms) {
+            if (last == null) throw BadRequestException("No SMS has been sent to this parent yet, so there is nothing to send again")
+            if (!notifier.smsEnabled) throw BadRequestException("SMS is not set up on the server yet. Save the number, then call or text the parent.")
+        }
+        if (g == app.guardian && !r.resendLastSms) throw BadRequestException("Nothing was changed")
+        var saved = if (g != app.guardian) {
+            log.info("{} corrected the parent's contact details on {}", by.username, app.id)
+            repo.save(app.copy(guardian = g, updatedAt = now()), history = true)
+        } else app
+        if (r.resendLastSms && last != null) {
+            val n = notifier.smsAgain(saved, last.kind, last.message, by.fullName)
+                ?: throw BadRequestException("The number was saved, but SMS is not set up on the server, so nothing was sent")
+            saved = addNotices(saved.id, listOf(n)) ?: saved
+        }
+        return saved
+    }
+
     /** The office confirms (or clears) that an S.5 applicant is in S.4 at Bweranyangi now */
     fun setReturningVerified(id: String, verified: Boolean, by: UserProfile): Application? {
         val app = repo.find(id) ?: return null
@@ -308,6 +338,24 @@ class AdmissionsService(
         target.writeBytes(file.bytes)
         ug.bweranyangi.server.db.FileMirror.saved(target)
         return target.relativeTo(File(config.dataDir)).invariantSeparatorsPath
+    }
+
+    /**
+     * Deletes applications for good: the record, its uploaded files and its change history. Used by the clean-out of
+     * applications that did not end in a place. Returns how many were deleted.
+     */
+    fun deleteApplications(ids: Collection<String>): Int {
+        if (ids.isEmpty()) return 0
+        val n = repo.delete(ids)
+        ChangeHistory.forget(db, ids)
+        ids.forEach { id ->
+            val dir = File(uploadsDir, id)
+            if (dir.exists() && dir.canonicalPath.startsWith(uploadsDir.canonicalPath + File.separator)) {
+                dir.deleteRecursively()
+                ug.bweranyangi.server.db.FileMirror.deleted(dir)
+            }
+        }
+        return n
     }
 
     fun documentFile(app: Application): File? =
@@ -858,6 +906,7 @@ class AdmissionsService(
         if (s.oLevelFeeUgx < 0 || s.aLevelFeeUgx < 0) throw BadRequestException("Fees cannot be negative")
         if (s.deadline.isNotBlank() && !Regex("""\d{4}-\d{2}-\d{2}""").matches(s.deadline)) throw BadRequestException("Deadline must be a date like 2026-12-15")
         if (s.daysToPay !in 1..120) throw BadRequestException("Days to pay must be between 1 and 120")
+        if (s.deleteUnsuccessfulAfterMonths !in 0..60) throw BadRequestException("Keep old applications for 0 to 60 months (0 = keep them)")
         if (s.closingDate.isNotBlank() && !Regex("""\d{4}-\d{2}-\d{2}""").matches(s.closingDate)) throw BadRequestException("Closing date must be a date like 2026-12-15")
         val clean = s.copy(
             bankName = s.bankName.trim().take(80), accountName = s.accountName.trim().take(120),

@@ -240,6 +240,39 @@ def letters_and_ids():
 safe("Letters", "Admission letters and parents' ID numbers", letters_and_ids)
 
 
+# ---------------------------------------------------------------- correcting the parent's contact details, clean-out, report
+def contacts_and_cleanup():
+    lst = requests.get(API + "?group=s1", headers=off).json()
+    told = [x for x in lst if any(n["channel"] == "Sms" for n in x.get("notices", []))]
+    a = told[0]
+    last = [n for n in a["notices"] if n["channel"] == "Sms"][-1]
+    r = requests.post(f"{API}/{a['id']}/contact", headers=off, json={"phone": "0701 999 111", "altPhone": "", "email": "", "resendLastSms": True})
+    u = r.json() if r.status_code == 200 else {}
+    check("Contacts", "The office corrects a parent's phone number",
+          r.status_code == 200 and u["guardian"]["phone"] == "+256701999111", r.text[:160])
+    check("Contacts", "The last SMS goes again, word for word, to the corrected number",
+          bool(u) and u["notices"][-1]["to"] == "+256701999111" and u["notices"][-1]["message"] == last["message"], str(u.get("notices", [])[-1:])[:160])
+    h = requests.get(f"{API}/{a['id']}/history", headers=off).json()
+    check("Contacts", "The correction is in the change history", any("phone" in json.dumps(e).lower() for e in h[:2]), str(h[:1])[:160])
+    r = requests.post(f"{API}/{a['id']}/contact", headers=off, json={"phone": "12345"})
+    check("Contacts", "A wrong phone number is refused", r.status_code == 400, r.text[:120])
+
+    c = requests.get(B + "/api/v1/admissions/cleanup", headers=off)
+    check("Clean-out", "The clean-out says what is due and how long applications are kept",
+          c.status_code == 200 and c.json().get("months") == 12 and "due" in c.json(), c.text[:160])
+    r = requests.post(B + "/api/v1/admissions/cleanup", headers=off)
+    check("Clean-out", "Only the Director of Studies can delete old applications now", r.status_code == 403, r.text[:120])
+
+    rep = requests.get(B + "/api/v1/admissions/report", headers=off).json()
+    check("Report", "The report shows S.1 applicants by primary school, with how many paid",
+          bool(rep.get("primarySchools")) and "confirmed" in json.dumps(rep["primarySchools"][0]), str(rep.get("primarySchools", [])[:1])[:160])
+    check("Report", "The report shows places not taken up, class by class",
+          bool(rep.get("notTakenUp")) and rep["notTakenUp"][-1]["classLabel"] == "All classes", str(rep.get("notTakenUp", [])[:1])[:160])
+
+
+safe("Contacts", "Contact details, clean-out and report", contacts_and_cleanup)
+
+
 # ---------------------------------------------------------------- S.5: grades, eligible combinations, streams
 COMPULSORY = ["English Language", "Mathematics", "Physics", "Chemistry", "Biology", "Geography", "History and Political Education"]
 
