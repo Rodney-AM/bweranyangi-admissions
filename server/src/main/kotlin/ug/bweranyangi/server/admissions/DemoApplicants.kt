@@ -18,6 +18,7 @@ import ug.bweranyangi.shared.model.Residence
 import ug.bweranyangi.shared.model.TransferDetails
 import ug.bweranyangi.shared.model.UceResults
 import ug.bweranyangi.shared.model.WalkInDetails
+import ug.bweranyangi.shared.school.Admissions
 import ug.bweranyangi.shared.school.School
 import java.time.LocalDate
 import kotlin.random.Random
@@ -138,8 +139,8 @@ internal object DemoApplicants {
                 val paid = r.chance(if (decidedOn < LocalDate.of(2026, 11, 25)) 0.88 else 0.4)
                 fee = if (paid) {
                     val paidOn = minOf(decidedOn.plusDays(1L + r.nextInt(12)), LocalDate.of(2026, 12, 12))
-                    CommitmentFee(300_000, due, FeeStatus.Received, slip(), 300_000, paidOn.toString(), OFFICE, at(paidOn, r))
-                } else CommitmentFee(300_000, due)
+                    CommitmentFee(Admissions.COMMITMENT_FEE_UGX, due, FeeStatus.Received, slip(), Admissions.COMMITMENT_FEE_UGX, paidOn.toString(), OFFICE, at(paidOn, r))
+                } else CommitmentFee(Admissions.COMMITMENT_FEE_UGX, due)
             }
             ApplicationStatus.Waitlisted -> {
                 notices += notice(NoticeKind.Waitlisted, phone, "$learner is on the waiting list. We will contact you if a place opens. (Demo message)", decidedAt, OFFICE)

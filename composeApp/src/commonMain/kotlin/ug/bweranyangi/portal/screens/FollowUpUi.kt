@@ -442,6 +442,7 @@ fun ReportingDayTab(api: BwerasApi, platform: PortalPlatform, group: ApplicantGr
             if (reported in 1 until confirmed.size) ActionButton("Print who has not reported", null) { printRegister(ListOnly.NotReported) }
         },
     ) {
+        LetterCheck(api, onChanged, onError)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 q, { q = it }, singleLine = true, modifier = Modifier.width(320.dp),
@@ -479,6 +480,73 @@ fun ReportingDayTab(api: BwerasApi, platform: PortalPlatform, group: ApplicantGr
                             scope.launch { try { api.markReported(a.id, true); onChanged("${a.learner.fullName} has reported.") } catch (e: Throwable) { onError(friendlyError(e)) } finally { busy = null } }
                         }) { Text(if (busy == a.id) "Saving…" else "Arrived") }
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * At the gate: type the code on the admission letter, or scan its QR code with a scanner (it types the address and
+ * presses Enter). Shows whether the letter is genuine and lets the office tick her in.
+ */
+@Composable
+private fun LetterCheck(api: BwerasApi, onChanged: (String) -> Unit, onError: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var code by remember { mutableStateOf("") }
+    var found by remember { mutableStateOf<Application?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    fun check() {
+        if (code.isBlank() || busy) return
+        busy = true; problem = null; found = null
+        scope.launch {
+            try { found = api.lookupLetter(code) } catch (e: Throwable) { problem = friendlyError(e) } finally { busy = false }
+        }
+    }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Brand.Navy50).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Check an admission letter", color = Brand.Navy900, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                code, { v ->
+                    // A QR scanner types the whole address and then Enter
+                    if (v.endsWith("\n")) { code = v.trim(); check() } else code = v
+                },
+                singleLine = true, modifier = Modifier.width(320.dp),
+                placeholder = { Text("Code on the letter, e.g. K7Q4-9MXT-2P", color = Ws.Soft, fontSize = 13.sp) },
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { check() }, onDone = { check() }),
+                shape = RoundedCornerShape(12.dp),
+            )
+            Button(shape = Ws.Btn, enabled = !busy && code.isNotBlank(), onClick = { check() }) { Text(if (busy) "Checking…" else "Check") }
+        }
+        problem?.let { Text(it, color = Brand.Err, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+        found?.let { a ->
+            val (bg, fg, line) = when {
+                a.status != ApplicationStatus.Admitted || a.released != null -> Triple(Brand.ErrBg, Brand.Err, "NOT VALID: her place was released or withdrawn.")
+                a.reportedAt != null -> Triple(Brand.OkBg, Brand.Ok, "Genuine. Already reported.")
+                a.placeConfirmed -> Triple(Brand.OkBg, Brand.Ok, "Genuine. Place confirmed: she can report.")
+                else -> Triple(Brand.Gold50, Brand.Navy900, "Genuine, but the commitment fee is not recorded. Check the bank slip at the Admissions Office.")
+            }
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(bg).padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(listOfNotNull(a.learner.fullName, a.admissionNumber, a.entryClass.label).joinToString(", "), color = Ws.Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text(line, color = fg, fontSize = 13.sp)
+                }
+                if (a.placeConfirmed && a.reportedAt == null) {
+                    Button(shape = Ws.Btn, enabled = !busy, colors = ButtonDefaults.buttonColors(containerColor = Brand.OkFill, contentColor = Color.White), onClick = {
+                        busy = true
+                        scope.launch {
+                            try { found = api.markReported(a.id, true); code = ""; onChanged("${a.learner.fullName} has reported.") }
+                            catch (e: Throwable) { onError(friendlyError(e)) } finally { busy = false }
+                        }
+                    }) { Text("Arrived") }
                 }
             }
         }

@@ -80,6 +80,11 @@ def new_app(name, index, phone, grades=None, lin=None, dob="2013-05-10", cls="S.
     a["learner"]["lin"] = (lin or ("E2E" + index.replace("/", "")))[:14].ljust(14, "0")
     a["guardian"]["phone"] = phone
     a["guardian"]["email"] = "e2e.parent@example.com"
+    # Staff screens show the parent's ID only in part, so the copied demo record needs a real (practice) NIN
+    a["guardian"]["nin"] = "CM80000000E2EA"
+    a["guardian"]["passport"] = None
+    a["guardian"].pop("idHidden", None)
+    a.pop("letter", None)
     a["ple"]["indexNumber"] = index
     if grades:
         a["ple"]["grades"] = grades
@@ -204,6 +209,37 @@ def office():
 safe("Office", "Office workflow", office)
 
 
+# ---------------------------------------------------------------- admission letters and parents' ID numbers
+def letters_and_ids():
+    lst = requests.get(API + "?group=s1", headers=off).json()
+    with_nin = [x for x in lst if x["guardian"].get("nin")]
+    check("Parent IDs", "Staff screens show parents' ID numbers only in part",
+          bool(with_nin) and all("\u2022" in x["guardian"]["nin"] for x in with_nin), str(with_nin[:1])[:120])
+    r = requests.get(f"{API}/{with_nin[0]['id']}/parent-id", headers=off)
+    check("Parent IDs", "An admissions officer cannot see a parent's full ID number", r.status_code == 403, r.text[:120])
+
+    unpaid = [x for x in lst if x["status"] == "Admitted" and (x.get("commitmentFee") or {}).get("status") != "Received" and not x.get("released")]
+    if unpaid:
+        r = requests.get(f"{API}/{unpaid[0]['id']}/letter", headers=off)
+        check("Letters", "No admission letter before the commitment fee is recorded", r.status_code == 404, r.text[:120])
+    paid = [x for x in lst if (x.get("commitmentFee") or {}).get("status") == "Received" and not x.get("released")]
+    r = requests.get(f"{API}/{paid[0]['id']}/letter", headers=off)
+    check("Letters", "The office prints the admission letter once the fee is recorded",
+          r.status_code == 200 and r.content[:4] == b"%PDF", r.text[:120] if r.status_code != 200 else "")
+    code = requests.get(f"{API}/{paid[0]['id']}", headers=off).json().get("letter", {}).get("code")
+    v = requests.get(B + f"/verify/{code}")
+    check("Letters", "The QR check page says the letter is genuine", v.status_code == 200 and "Genuine letter" in v.text, v.text[:120])
+    v = requests.get(B + "/verify/AAAA-BBBB-CC")
+    check("Letters", "A made-up letter code is reported as not genuine", v.status_code == 200 and "No admission letter has this code" in v.text)
+    g = requests.post(API + "/letter-lookup", headers=off, json={"code": B + f"/verify/{code}"})
+    check("Letters", "The gate finds the learner from a scanned QR code", g.status_code == 200 and g.json()["id"] == paid[0]["id"], g.text[:120])
+    t = requests.get(B + f"/api/v1/public/applications/{paid[0]['id']}?phone={requests.utils.quote(paid[0]['guardian']['phone'])}").json()
+    check("Letters", "The tracking page tells the parent the letter is ready to collect", t.get("letterReady") is True, str(t)[:120])
+
+
+safe("Letters", "Admission letters and parents' ID numbers", letters_and_ids)
+
+
 # ---------------------------------------------------------------- S.5: grades, eligible combinations, streams
 COMPULSORY = ["English Language", "Mathematics", "Physics", "Chemistry", "Biology", "Geography", "History and Political Education"]
 
@@ -224,6 +260,10 @@ def s5():
         a["learner"]["dateOfBirth"] = "2010-03-14"
         a["learner"]["lin"] = ("E2E5" + index.replace("/", ""))[:14].ljust(14, "0")
         a["guardian"]["phone"] = phone
+        a["guardian"]["nin"] = "CM80000000E2EB"   # staff screens show the ID only in part
+        a["guardian"]["passport"] = None
+        a["guardian"].pop("idHidden", None)
+        a.pop("letter", None)
         a["uce"] = {"previousSchool": "Bushenyi High School", "centreNumber": "U0555", "indexNumber": index, "examYear": year, "grades": mk}
         a["aLevel"] = {"combinationCode": combo, "section": "Sciences", "principals": [], "subsidiary": "SubICT"}
         for k in ["status", "notices", "admissionNumber", "commitmentFee", "stream", "house", "room", "walkIn", "source"]:
@@ -264,6 +304,32 @@ def s5():
         check("S.5", "PCM/ICT learner is placed in stream C (Physics and Mathematics)", u.get("stream") == "C", u.get("stream"))
         fee = (u.get("commitmentFee") or {}).get("amountUgx")
         check("Fees", "Commitment fee is UGX 500,000", fee == 500000, fee)
+    # Returning Bweranyangi S.4 girls
+    a = app5("TEST Own Student", "U0555/010", "+256772900970", "PCM/ICT", grades("B", ICT="B"))
+    a["returning"] = {"admissionNumber": ""}
+    r = submit(a)
+    check("S.5", "A Bweranyangi S.4 girl must give her admission number", r.status_code == 422 and "admission number" in r.text, r.text[:200])
+    a["returning"] = {"admissionNumber": "bgs/s1/2023/045", "verified": True}
+    r = submit(a)
+    ok = r.status_code == 200
+    rid = r.json().get("id") if ok else None
+    got = get_app(rid).get("returning", {}) if rid else {}
+    check("S.5", "Her application is marked as a Bweranyangi S.4 girl, not confirmed until checked (the app cannot confirm itself)",
+          ok and got.get("admissionNumber") == "BGS/S1/2023/045" and got.get("verified") is False, got)
+    if rid:
+        c = requests.post(f"{API}/{rid}/returning", headers=off, json={"verified": True})
+        check("S.5", "The office confirms she is a Bweranyangi S.4 girl", c.status_code == 200 and c.json()["returning"]["verified"] is True, c.text[:150])
+        c = requests.post(f"{API}/{rid}/returning", json={"verified": False})
+        check("Security", "Confirming a Bweranyangi girl needs a staff sign-in", c.status_code == 401, c.status_code)
+    # SMS delivery reports: the address exists only with the secret key set up on the server
+    d = requests.post(B + "/api/v1/sms/delivery/anything", data={"id": "ATXid_x", "status": "Success"})
+    check("Security", "SMS delivery-report address is closed without the secret key", d.status_code == 404, d.status_code)
+    g = requests.get(B + "/static/site/guides/how-to-apply.pdf")
+    check("Website", "The parents' step-by-step guide (PDF) is on the website and linked from the Admissions page",
+          g.status_code == 200 and g.content[:5] == b"%PDF-" and "how-to-apply.pdf" in requests.get(B + "/admissions").text)
+    page = requests.get(B + "/basic/apply/S5").text
+    check("S.5", "The S.5 form allows up to three optional subjects and asks about Bweranyangi S.4 girls",
+          "uce.opt.2.subject" in page and "uce.ownStudent" in page)
     bio = [x for x in requests.get(API + "?group=s5", headers=off).json()
            if x["status"] == "Admitted" and (x.get("aLevel") or {}).get("combinationCode") in ("BCM/ICT", "BAC/SM")]
     check("S.5", "Biology combinations are in stream B", bio and all(x.get("stream") == "B" for x in bio), [x.get("stream") for x in bio][:5])

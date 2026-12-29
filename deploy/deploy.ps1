@@ -12,7 +12,8 @@ function Has-Secret($name) { gcloud secrets describe $name --project $PROJECT_ID
 $autoUrl = [string]::IsNullOrWhiteSpace($PUBLIC_URL) -or $PUBLIC_URL -eq "auto"
 $envVars = @(
     "BWERAS_DEMO=false",
-    "BWERAS_DATA_DIR=/data/files"
+    "BWERAS_DATA_DIR=/data/files",
+    "BWERAS_BACKUP_DIR=/data/backups"
 )
 if (-not $autoUrl) { $envVars += "PUBLIC_URL=$PUBLIC_URL" }
 $secrets = @(
@@ -21,10 +22,18 @@ $secrets = @(
     "DATABASE_PASSWORD=bweras-db-password:latest"
 )
 if (Has-Secret "bweras-signing-key") { $secrets += "BWERAS_SIGNING_KEY=bweras-signing-key:latest" }
+# Key that encrypts parents' ID numbers: made on the first deploy that needs it, then NEVER replaced
+if (-not (Has-Secret "bweras-data-key")) {
+    $bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    [Convert]::ToBase64String($bytes) | gcloud secrets create bweras-data-key --data-file=- --replication-policy=automatic --project $PROJECT_ID | Out-Null
+    if ($LASTEXITCODE -eq 0) { Write-Host "  made the key that protects parents' ID numbers (secret bweras-data-key: never delete it)" }
+}
+if (Has-Secret "bweras-data-key") { $secrets += "BWERAS_DATA_KEY=bweras-data-key:latest" }
 if ($SMS_USERNAME -and (Has-Secret "bweras-sms-api-key")) {
     $envVars += "AT_USERNAME=$SMS_USERNAME"
     if ($SMS_SENDER_ID) { $envVars += "AT_SENDER_ID=$SMS_SENDER_ID" }
     $secrets += "AT_API_KEY=bweras-sms-api-key:latest"
+    if (Has-Secret "bweras-at-callback-key") { $secrets += "AT_CALLBACK_KEY=bweras-at-callback-key:latest" }
 }
 if ($SMTP_HOST -and (Has-Secret "bweras-smtp-password")) {
     $envVars += "SMTP_HOST=$SMTP_HOST", "SMTP_PORT=$SMTP_PORT", "SMTP_USER=$SMTP_USER", "MAIL_FROM=$MAIL_FROM"
@@ -58,4 +67,11 @@ Write-Host "Online at $url" -ForegroundColor Green
 Write-Host "  Website:     $url"
 Write-Host "  Apply:       $url/portal/#/apply"
 Write-Host "  Staff login: $url/portal/#/admissions"
+if ($SMS_USERNAME -and (Has-Secret "bweras-at-callback-key")) {
+    $cb = gcloud secrets versions access latest --secret bweras-at-callback-key --project $PROJECT_ID
+    $base = if ($autoUrl) { $url } else { $PUBLIC_URL }
+    Write-Host ""
+    Write-Host "  SMS delivery reports: in the Africa's Talking dashboard (SMS > Callback URLs > Delivery Reports) enter"
+    Write-Host "  $base/api/v1/sms/delivery/$cb"
+}
 & "$PSScriptRoot\first-password.ps1" -Quiet

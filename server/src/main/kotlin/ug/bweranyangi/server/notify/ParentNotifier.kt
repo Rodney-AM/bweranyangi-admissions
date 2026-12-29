@@ -12,7 +12,7 @@ import ug.bweranyangi.shared.model.ParentNotice
 /**
  * Sends the two parent messages by SMS and (when the parent gave an address) email:
  * 1. application received - the moment the application is submitted;
- * 2. admitted - pay the commitment fee at the bank, then bring the receipt to collect the admission form.
+ * 2. admitted - pay the commitment fee at the bank, then bring the receipt to collect the admission letter.
  * Returns one [ParentNotice] per message attempted, so the dashboard shows what went out.
  */
 class ParentNotifier(
@@ -74,7 +74,7 @@ class ParentNotifier(
     suspend fun smsAgain(app: Application, kind: NoticeKind, text: String, by: String): ParentNotice? {
         if (!sms.enabled) return null
         val r = sms.send(app.guardian.phone, text)
-        return ParentNotice(NoticeChannel.Sms, kind, app.guardian.phone, text, Instant.now().toString(), by, r.sent, r.error)
+        return ParentNotice(NoticeChannel.Sms, kind, app.guardian.phone, text, Instant.now().toString(), by, r.sent, r.error, providerId = r.messageId)
     }
 
     private suspend fun send(
@@ -93,7 +93,7 @@ class ParentNotifier(
             // this message goes by email only
         } else if (sms.enabled) {
             val r = sms.send(app.guardian.phone, smsText)
-            out += ParentNotice(NoticeChannel.Sms, kind, app.guardian.phone, smsText, now, by, r.sent, r.error)
+            out += ParentNotice(NoticeChannel.Sms, kind, app.guardian.phone, smsText, now, by, r.sent, r.error, providerId = r.messageId)
         } else if (simulateSms) {
             DemoOutbox.add("sms", app.guardian.phone, app.guardian.fullName, null, smsText, now, kind.label, app.id)
             out += ParentNotice(NoticeChannel.Sms, kind, app.guardian.phone, smsText, now, by, delivered = true, simulated = true)

@@ -85,4 +85,44 @@ class ValidatorTest {
         assertTrue("guardian.nin" in errors(null, null))                                     // one of them is required
         assertTrue("guardian.nin" in errors("CM123", "A00123456"))                           // a typed NIN must still be valid
     }
+
+    @Test
+    fun idToFollowLetsAParentWithoutIdApply() {
+        fun app(nin: String?, passport: String?, later: Boolean) =
+            s1().let { it.copy(guardian = it.guardian.copy(nin = nin, passport = passport, idToFollow = later)) }
+        fun errors(nin: String?, passport: String?, later: Boolean) = ApplicationValidator.validate(app(nin, passport, later), today).errors
+        assertTrue(errors(null, null, true).keys.none { it.startsWith("guardian.") })        // no ID yet, ticked "ID to follow"
+        assertTrue("guardian.nin" in errors(null, null, false))                              // not ticked: still required
+        assertTrue("guardian.nin" in errors("CM123", null, true))                            // anything typed must still be valid
+        val pending = app(null, null, true).guardian
+        assertTrue(pending.idPending)
+        assertEquals("ID to follow", pending.idText)
+        val recorded = app("CM85012345ABCD", null, true).guardian
+        assertFalse(recorded.idPending)                                                      // once recorded, no longer pending
+        assertEquals("NIN CM85012345ABCD", recorded.idText)
+    }
+
+    @Test
+    fun idToFollowComesFromTheForm() {
+        val form = ug.bweranyangi.shared.form.ApplicationForm
+        assertTrue(form.build(EntryClass.S1, mapOf(ug.bweranyangi.shared.form.ApplicationForm.Keys.G_ID_TO_FOLLOW to "on")).guardian.idToFollow)
+        assertFalse(form.build(EntryClass.S1, emptyMap()).guardian.idToFollow)
+    }
+
+    @Test
+    fun parentIdsAreShownInPart() {
+        assertEquals("CM••••••••ABCD", ug.bweranyangi.shared.model.ParentIds.mask("CM85012345ABCD"))
+        assertEquals("A•••••456", ug.bweranyangi.shared.model.ParentIds.mask("A00123456"))
+        assertEquals("P••••456", ug.bweranyangi.shared.model.ParentIds.mask("PC123456"))
+        assertEquals(null, ug.bweranyangi.shared.model.ParentIds.mask(null))
+        assertEquals("CM••••••••ABCD", ug.bweranyangi.shared.model.ParentIds.mask("CM••••••••ABCD"))   // never masked twice
+    }
+
+    @Test
+    fun letterCodesAreReadHoweverTheyAreTyped() {
+        val c = ug.bweranyangi.shared.model.LetterCodes
+        assertEquals("K7Q49MXT2P", c.normalise(" k7q4-9mxt-2p "))
+        assertEquals("K7Q49MXT2P", c.normalise("https://bweranyangigirls.sc.ug/verify/K7Q49MXT2P"))
+        assertEquals("K7Q4-9MXT-2P", c.pretty("k7q49mxt2p"))
+    }
 }

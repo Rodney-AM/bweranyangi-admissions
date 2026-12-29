@@ -307,7 +307,7 @@ object FollowUpMessages {
                     }
                     add("Reference number" to app.id)
                 }),
-                EmailPart.Paragraph("Once you have paid, please bring the bank receipt to the school to collect the admission form. If you have already paid, kindly disregard this reminder."),
+                EmailPart.Paragraph("Once you have paid, please bring the bank receipt to the school to collect the admission letter. If you have already paid, kindly disregard this reminder."),
                 EmailPart.Note("If the commitment fee is not paid by the deadline, the place may be offered to another applicant."),
                 EmailPart.Link("Track the application", trackUrl),
             ),
@@ -343,6 +343,7 @@ object FollowUpMessages {
                 "Reporting time" to r.time,
                 "Reference number" to app.id,
             )),
+            EmailPart.Paragraph("If you have not yet collected the admission letter, please collect it from the school's Admissions Office, with the fees structure and the requirements list. Bring the bank receipt for the commitment fee."),
             if (r.whatToBring.isNotEmpty()) EmailPart.Heading("What to bring on the reporting day") else null,
             if (r.whatToBring.isNotEmpty()) EmailPart.Bullets(r.whatToBring.map { ParentEmail.tidy(it).removeSuffix(".") }) else null,
             EmailPart.Paragraph("We look forward to welcoming her to ${S.NAME}."),

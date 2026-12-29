@@ -192,7 +192,7 @@ svg { flex-shrink: 0; }
 fieldset { border: 0; padding: 0; margin: 0 0 32px; }
 legend { font-family: var(--font-display); font-weight: 700; font-size: 1.2rem; color: var(--navy-900); padding: 0 0 8px; border-bottom: 1px solid var(--line); width: 100%; margin-bottom: 18px; }
 .fields { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px 20px; }
-.field.wide { grid-column: span 2; }
+.field.wide, .check.wide { grid-column: span 2; }
 .field-label { display: block; font-size: .875rem; font-weight: 500; color: #3a3755; margin-bottom: 5px; }
 .req { color: var(--crimson-600); }
 .input { width: 100%; padding: 10px 12px; border: 1px solid #cfccdf; border-radius: 8px; font: inherit; font-size: .92rem; background: #fff; color: var(--ink); }
@@ -247,7 +247,7 @@ textarea.input { resize: vertical; }
 @media (max-width: 720px) {
   .hide-sm { display: none !important; }
   .grid-2, .grid-3, .grid-4, .life-grid, .fields, .combo-options { grid-template-columns: 1fr; }
-  .field.wide, .elearning, .span-2 { grid-column: auto; }
+  .field.wide, .check.wide, .elearning, .span-2 { grid-column: auto; }
   .grades { grid-template-columns: repeat(2, 1fr); }
   .stats-grid, .class-grid { grid-template-columns: repeat(2, 1fr); }
   .steps { grid-template-columns: 1fr; }
@@ -633,3 +633,8 @@ figcaption { font-size: .8rem; color: var(--muted); margin-top: 8px; }
 
 /* Anything the scripts hide stays hidden, whatever its display rule */
 [hidden] { display: none !important; }
+
+/* Admission letter check (/verify) */
+table.details { width: 100%; border-collapse: collapse; margin: 8px 0 6px; font-size: .95rem; }
+table.details th { text-align: left; font-weight: 600; color: #5a5775; padding: 8px 12px 8px 0; width: 42%; border-bottom: 1px solid #ebe7f0; }
+table.details td { padding: 8px 0; color: #1d1a33; border-bottom: 1px solid #ebe7f0; overflow-wrap: anywhere; }

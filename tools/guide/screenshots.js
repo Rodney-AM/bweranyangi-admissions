@@ -1,0 +1,23 @@
+const { chromium } = require('playwright');
+(async () => {
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 420, height: 900 }, deviceScaleFactor: 2 });
+  const unstick = async () => p.evaluate(() => document.querySelectorAll('*').forEach(e => { const c = getComputedStyle(e).position; if (c === 'sticky' || c === 'fixed') e.style.position = 'static'; }));
+  const shot = async (sel, name) => { const e = await p.$(sel); await e.scrollIntoViewIfNeeded(); await e.screenshot({ path: './' + name + '.png' }); };
+  await p.goto((process.env.SITE || 'http://localhost:8099') + '/basic/apply'); await p.screenshot({ path: './1-choose.png' });
+  await p.goto((process.env.SITE || 'http://localhost:8099') + '/basic/apply/S1'); await unstick();
+  const fs = await p.$$('fieldset'); 
+  await fs[0].screenshot({ path: './2-learner.png' });
+  await fs[1].screenshot({ path: './3-parent.png' });
+  await p.selectOption('#ple-grade-0','D1'); await p.selectOption('#ple-grade-1','D2'); await p.selectOption('#ple-grade-2','C3'); await p.selectOption('#ple-grade-3','C4');
+  await shot('fieldset:has(#ple-grade-0)', '4-ple');
+  await p.goto((process.env.SITE || 'http://localhost:8099') + '/basic/apply/S5'); await unstick();
+  await p.check('input[name="uce.ownStudent"][value=""]');
+  await shot('fieldset:has(input[name="uce.ownStudent"])', '5-own');
+  const g = ['B','A','B','B','C','C','D'];
+  for (let i = 0; i < g.length; i++) await p.selectOption('#uce-grade-' + i, g[i]);
+  await p.selectOption('#uce-opt-0', 'Entrepreneurship'); await p.selectOption('#uce-opt-grade-0', 'B');
+  await shot('fieldset:has(#uce-grade-0)', '6-grades');
+  await shot('fieldset:has(#uce-eligible)', '7-combos');
+  const last = (await p.$$('fieldset')).slice(-1)[0]; await last.scrollIntoViewIfNeeded(); await last.screenshot({ path: './8-upload.png' });
+  await b.close();
+})();

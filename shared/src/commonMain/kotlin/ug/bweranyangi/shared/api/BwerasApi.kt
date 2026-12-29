@@ -144,6 +144,52 @@ class BwerasApi(
             setBody(PlacementRequest(stream, house, room))
         }.orThrow().body()
 
+    /** Confirms (or clears) that an S.5 applicant is in S.4 at Bweranyangi now */
+    suspend fun setReturning(id: String, verified: Boolean): Application =
+        client.post("$api/applications/$id/returning") {
+            auth()
+            contentType(ContentType.Application.Json)
+            setBody(ug.bweranyangi.shared.model.ReturningRequest(verified))
+        }.orThrow().body()
+
+    /** Records the parent's NIN or passport number on an application marked "ID to follow" */
+    suspend fun setParentId(id: String, nin: String, passport: String): Application =
+        client.post("$api/applications/$id/parent-id") {
+            auth()
+            contentType(ContentType.Application.Json)
+            setBody(ug.bweranyangi.shared.model.ParentIdRequest(nin, passport))
+        }.orThrow().body()
+
+    /** Reporting day: the admitted learner whose admission letter has this code (typed, or a scanned QR address) */
+    suspend fun lookupLetter(code: String): Application =
+        client.post("$api/applications/letter-lookup") {
+            auth()
+            contentType(ContentType.Application.Json)
+            setBody(ug.bweranyangi.shared.model.LetterLookupRequest(code))
+        }.orThrow().body()
+
+    /** The parent's full NIN / passport number (Director of Studies only; each look is logged) */
+    suspend fun revealParentId(id: String): ug.bweranyangi.shared.model.ParentIdView =
+        client.get("$api/applications/$id/parent-id") { auth() }.orThrow().body()
+
+    /** Opens one learner's admission letter (PDF) in a browser tab for 30 minutes (key from [printLink]) */
+    fun letterUrl(link: PrintLink, id: String): String = "$api/applications/$id/letter?t=${link.token}"
+
+    /** The fees structure or requirements list of a level as a headed document (key from [printLink]) */
+    fun schoolDocumentUrl(link: PrintLink, kind: ug.bweranyangi.shared.model.SchoolDocumentKind, level: ug.bweranyangi.shared.model.SchoolLevel): String =
+        "$api/applications/documents/${kind.slug}?level=${level.name}&t=${link.token}"
+
+    /** Director of Studies: saves the fees structure and the requirements list */
+    suspend fun saveSchoolDocuments(fees: ug.bweranyangi.shared.model.FeesStructure, requirements: ug.bweranyangi.shared.model.RequirementsList): AdmissionSettingsView =
+        client.put("$api/admission-settings/documents") {
+            auth()
+            contentType(ContentType.Application.Json)
+            setBody(ug.bweranyangi.shared.model.SchoolDocumentsRequest(fees, requirements))
+        }.orThrow().body()
+
+    /** Every admission letter of a class in one PDF, for printing (key from [printLink]) */
+    fun lettersUrl(link: PrintLink, group: ApplicantGroup): String = "$api/applications/letters?group=${group.query}&t=${link.token}"
+
     /** Places every admitted learner of the group who has no stream or house yet */
     suspend fun allocateMissing(group: ApplicantGroup): AllocateResult =
         client.post("$api/applications/allocate") {

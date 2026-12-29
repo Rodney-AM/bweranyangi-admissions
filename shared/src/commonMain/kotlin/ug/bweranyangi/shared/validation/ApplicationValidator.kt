@@ -37,20 +37,26 @@ object ApplicationValidator {
     fun isValidNin(raw: String): Boolean = nin.matches(normaliseNin(raw))
 
     const val NIN_MESSAGE = "Enter the parent's NIN: 14 characters starting CM or CF, e.g. CM12345678ABCD"
-    const val ID_MISSING = "Enter the parent's NIN, or a passport number if the parent has no Ugandan national ID"
+    const val ID_MISSING = "Enter the parent's NIN, a passport number if the parent has no Ugandan national ID, or tick \"ID to follow\""
 
     /** Passport numbers differ by country (e.g. A00123456, PC123456): 6 to 15 letters and numbers */
     private val passport = Regex("^[A-Z0-9]{6,15}$")
 
     fun isValidPassport(raw: String): Boolean = passport.matches(normaliseNin(raw))
 
-    /** The parent's ID: a valid NIN, or (only when no NIN is given) a valid passport number. Null = fine */
-    fun parentIdError(nin: String?, passportNo: String?): Pair<String, String>? {
+    const val ID_TO_FOLLOW_LABEL = "The parent has no NIN or passport yet: the ID will be brought to the school before or on reporting day"
+
+    /**
+     * The parent's ID: a valid NIN, or (only when no NIN is given) a valid passport number.
+     * With [idToFollow] both may be left empty; anything typed must still be valid. Null = fine
+     */
+    fun parentIdError(nin: String?, passportNo: String?, idToFollow: Boolean = false): Pair<String, String>? {
         val n = normaliseNin(nin.orEmpty())
         val p = normaliseNin(passportNo.orEmpty())
         return when {
             n.isNotEmpty() -> if (isValidNin(n)) null else "guardian.nin" to NIN_MESSAGE
             p.isNotEmpty() -> if (isValidPassport(p)) null else "guardian.passport" to "Enter the passport number: 6 to 15 letters and numbers, no spaces"
+            idToFollow -> null
             else -> "guardian.nin" to ID_MISSING
         }
     }
@@ -82,6 +88,10 @@ object ApplicationValidator {
                 app.ple?.let { validatePle(it, today, e) } ?: e.put("ple", "PLE results are required for S.1")
             app.entryClass == EntryClass.S5 -> {
                 app.uce?.let { validateUce(it, app.aLevel?.combinationCode, today, e) } ?: e.put("uce", "UCE results are required for S.5")
+                app.returning?.let { r ->
+                    if (r.admissionNumber.isBlank()) e["uce.ownAdmission"] = "Enter her Bweranyangi admission number (on her report card or school ID)"
+                    else if (r.admissionNumber.length > 30) e["uce.ownAdmission"] = "The admission number is too long"
+                }
                 app.aLevel?.let { validateALevel(it, e) } ?: run { if ("aLevel.combinationCode" !in e) e["aLevel.combinationCode"] = "Choose a subject combination" }
             }
             else -> app.transfer?.let { validateTransfer(it, app.entryClass, e) }
@@ -116,7 +126,7 @@ object ApplicationValidator {
         g.altPhone?.takeIf { it.isNotBlank() }?.let { if (!ugPhone.matches(it)) e["guardian.altPhone"] = "Enter a valid Ugandan number" }
         g.email?.takeIf { it.isNotBlank() }?.let { if (!email.matches(it.trim())) e["guardian.email"] = "Enter a valid email address" }
         // Required: the parent's national ID (NIN), or a passport number for a parent without one
-        parentIdError(g.nin, g.passport)?.let { (key, message) -> e[key] = message }
+        parentIdError(g.nin, g.passport, g.idToFollow)?.let { (key, message) -> e[key] = message }
         if (g.district.trim().length < 2) e["guardian.district"] = "Home district is required"
         if (g.address.trim().length < 5) e["guardian.address"] = "Home address / village is required"
     }

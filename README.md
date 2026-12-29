@@ -54,6 +54,11 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and roadmap.
 | `SMTP_HOST` / `SMTP_PORT` | unset → no email | e.g. `smtp.gmail.com` / `587` |
 | `SMTP_USER` / `SMTP_PASSWORD` | unset | the school mail account and an app password |
 | `MAIL_FROM` | the SMTP user | e.g. `admissions@bweranyangigirls.sc.ug` |
+| `BWERAS_SIGNING_KEY` | random at each start | Secret Manager `bweras-signing-key` (made by setup-cloud.bat) |
+| `BWERAS_DATA_KEY` | a key file in the data folder | Secret Manager `bweras-data-key` (made by setup-cloud.bat or deploy.bat). Encrypts parents' ID numbers: **never delete or replace it** |
+| `BWERAS_ALERT_PHONES` / `BWERAS_ALERT_EMAILS` | unset | who gets alerts (see docs/ALERTS.md) |
+| `BWERAS_BACKUP_DIR` | unset | `/data/backups` (set by deploy.bat) |
+| `AT_CALLBACK_KEY` | unset | Secret Manager `bweras-at-callback-key` (SMS delivery reports) |
 | `STAFF_TOKEN` | unset | leave unset (legacy shared code) |
 | `PUBLIC_URL` | `http://localhost:8080` | `https://portal.bweranyangigirls.sc.ug` |
 | `PORT` | `8080` | - |

@@ -22,8 +22,13 @@ data-trial/
 tools/*
 # ...except the end-to-end check, which is part of the code
 !tools/e2e/
+!tools/guide/
 TRIAL-ADDRESS.txt
 
 # Exports and copies made on this computer
 *.zip
 _check*/
+
+# guide pictures are made by screenshots.js
+tools/guide/*.png
+tools/guide/how-to-apply.pdf
