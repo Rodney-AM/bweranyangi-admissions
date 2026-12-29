@@ -43,6 +43,9 @@ Every response carries:
   Director of Studies is alerted if backups stop or a test restore fails.
 - `deploy\download-backup.bat` keeps a copy on the school's own computer, outside Google.
 - Sample data and demo accounts cannot be created on the live site.
+- Applications that did not end in a place (not admitted, waiting list, released places, unsent drafts) are deleted
+  with their uploaded result slips, parents' ID numbers and history 12 months after they last changed (the Director
+  of Studies can change the months, or set 0 to keep them). Weekly backup copies hold them for up to 12 more weeks.
 
 ## Recommended for the school
 
