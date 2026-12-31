@@ -54,13 +54,15 @@ Sign in at `<address>/portal/#/admissions`, change the password, then under **St
 Admissions officer accounts. Demo accounts (`demo1234`) do **not** exist on the live site.
 
 ### 5. Connect the school's domain
-```
-gcloud beta run domain-mappings create --service bweras --domain portal.bweranyangigirls.sc.ug --region europe-west1
-```
-Google prints DNS records (CNAME / A). Add them where the `bweranyangigirls.sc.ug` domain is managed.
-The security certificate (https) is issued automatically within an hour or so.
-If you used the run.app address at first, run `setup-cloud.bat` again, enter `https://portal.bweranyangigirls.sc.ug`
-as the website address (it is used in parents' SMS and emails), and let it republish.
+Run **`deploy\connect-domain.bat`** (`go-live.bat` runs it straight after the set-up). It:
+1. asks Google to confirm the school owns `bweranyangigirls.sc.ug` (a TXT record, added once where the domain is managed);
+2. connects `bweranyangigirls.sc.ug` and `www.bweranyangigirls.sc.ug` to the website;
+3. prints the A / AAAA / CNAME records to add where the domain is managed. They replace the old website's records.
+   Leave any MX (email) records as they are;
+4. switches parents' SMS and email links to `https://bweranyangigirls.sc.ug`.
+
+The https certificate follows within 15 minutes to a few hours. Run `connect-domain.bat` again to see whether it is ready;
+until then the website also works at its run.app address.
 
 ---
 

@@ -30,13 +30,14 @@ STEPS
    https://cloud.google.com/sdk/docs/install
 3. Double-click go-live.bat (in this folder) and answer its questions.
    It stores every password in Google Secret Manager, never in these files,
-   puts the site online at Google's free address and shows the first password.
+   puts the site online and shows the first password. It then connects
+   bweranyangigirls.sc.ug (and www.) to the new website: whoever manages the
+   domain adds the records it shows (deploy\connect-domain.bat shows them
+   again and whether https is ready).
 4. Sign in at <address>/portal/#/admissions as dos with the temporary password
    from the logs, choose a new password, set fees and bank details,
    then create the staff accounts.
-5. Later, when convenient: connect the domain (see deploy\HOSTING-GUIDE.md, step 5),
-   set $PUBLIC_URL in deploy\settings.ps1 to it and run deploy\deploy.bat.
-6. Updates later: deploy\deploy.bat.
+5. Updates later: deploy\deploy.bat.
    (deploy\season.bat keeps the site awake; not needed - the first visitor after a
    quiet spell waits a few seconds.)
 

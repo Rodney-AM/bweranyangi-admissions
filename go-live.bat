@@ -26,14 +26,22 @@ echo    2. The Neon database connection string ^(Neon ^> your project ^> Connect
 echo    3. The Gmail app password for bweranyangisss@gmail.com.
 echo    4. Optional: the Africa's Talking username and API key ^(live account^).
 echo       Without them the site works; parents get emails, and SMS can be added later.
+echo    5. Whoever manages bweranyangigirls.sc.ug, ready to add two or three records.
 echo.
 echo  Press Enter at a question to keep the suggestion in [brackets].
-echo  The website first uses Google's free address; the school's domain can follow later.
+echo  The website starts on Google's free address, then moves to bweranyangigirls.sc.ug.
 echo.
 pause
 
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0deploy\setup-cloud.ps1"
 if errorlevel 1 goto end
+
+echo.
+echo  Now the school's own address: bweranyangigirls.sc.ug ^(and www.^)
+echo  Have whoever manages the domain ready to add the records shown.
+echo.
+pause
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0deploy\connect-domain.ps1"
 
 echo.
 echo  =========================================
@@ -49,7 +57,8 @@ echo      the admission pack and its QR code; then remove it.
 echo   5. Put an "Apply online" button on the school website pointing here.
 echo.
 echo  Later: deploy\deploy.bat puts updates online; deploy\first-password.bat
-echo  shows the first password again.
+echo  shows the first password again; deploy\connect-domain.bat shows whether
+echo  the school's address is ready.
 echo.
 pause
 :end

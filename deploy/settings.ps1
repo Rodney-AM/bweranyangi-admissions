@@ -24,8 +24,8 @@ $BACKUP_COPY_REGION = "africa-south1"
 # $true = kept awake all the time (about $13 a month) - e.g. only on the first days of admissions (season.bat on).
 $ALWAYS_AWAKE = $false
 
-# The address parents will use. "auto" = Google's free address (https://bweras-...run.app), ready at once.
-# Once the school's domain is connected, change it to "https://portal.bweranyangigirls.sc.ug" and run deploy.bat.
+# The address parents will use. "auto" = Google's free address (https://bweras-...run.app) for the first start;
+# connect-domain.bat (run by go-live.bat) then connects bweranyangigirls.sc.ug and www. and sets it here.
 $PUBLIC_URL = "auto"
 
 # --- Optional: SMS (Africa's Talking). Leave $SMS_USERNAME empty to switch SMS off.
