@@ -47,7 +47,7 @@ Save-Setting "SMS_USERNAME" $SMS_USERNAME
 Save-Setting "SMS_SENDER_ID" $SMS_SENDER_ID
 $useMail = Ask "Send emails from the school's email account now? (yes/no)" $(if ($SMTP_HOST) { "yes" } else { "no" })
 if ($useMail -like "y*") {
-    $SMTP_USER = Ask "  School email address (e.g. admissions@bweranyangigirls.sc.ug)" $SMTP_USER
+    $SMTP_USER = Ask "  School email address" $(if ($SMTP_USER) { $SMTP_USER } else { "bweranyangisss@gmail.com" })
     $SMTP_HOST = Ask "  Mail server (Gmail / Google Workspace: smtp.gmail.com)" $(if ($SMTP_HOST) { $SMTP_HOST } else { "smtp.gmail.com" })
     $MAIL_FROM = $SMTP_USER
 } else { $SMTP_HOST = "" }

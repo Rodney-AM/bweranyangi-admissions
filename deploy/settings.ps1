@@ -35,5 +35,5 @@ $SMS_SENDER_ID = ""          # registered sender name, e.g. "BWERANYANGI" (optio
 # --- Optional: email through the school's mail account. Leave $SMTP_HOST empty to switch email off.
 $SMTP_HOST = ""              # e.g. "smtp.gmail.com"
 $SMTP_PORT = "587"
-$SMTP_USER = ""              # e.g. "admissions@bweranyangigirls.sc.ug"
+$SMTP_USER = ""              # the school's email: "bweranyangisss@gmail.com"
 $MAIL_FROM = ""              # usually the same as SMTP_USER
