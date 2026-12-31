@@ -3,6 +3,7 @@ package ug.bweranyangi.server.notify
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.request.forms.submitForm
+import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
@@ -45,6 +46,35 @@ open class SmsService(private val config: AppConfig) {
     }
 
     /** {"SMSMessageData":{"Recipients":[{"status":"Success","messageId":"ATXid_..."}]}} -> ATXid_... */
+    /** The account's SMS credit, e.g. UGX 145,320 */
+    data class Balance(val currency: String, val amount: Double)
+
+    /** Asks Africa's Talking how much credit is left; null when SMS is not set up or the answer cannot be read */
+    open suspend fun balance(): Balance? {
+        if (!enabled) return null
+        val username = config.smsUsername!!
+        val host = if (username == "sandbox") "api.sandbox.africastalking.com" else "api.africastalking.com"
+        return try {
+            val response = client.get("https://$host/version1/user") {
+                url { parameters.append("username", username) }
+                header("apiKey", config.smsApiKey!!)
+                header(HttpHeaders.Accept, "application/json")
+            }
+            val body = response.bodyAsText()
+            if (!response.status.isSuccess()) { log.warn("SMS balance not read: {} {}", response.status, body.take(200)); null } else parseBalance(body)
+        } catch (e: Exception) {
+            log.warn("SMS balance not read: {}", e.message)
+            null
+        }
+    }
+
+    /** {"UserData":{"balance":"UGX 145320.0000"}} */
+    internal fun parseBalance(body: String): Balance? {
+        val text = Regex("\"balance\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.get(1) ?: return null
+        val m = Regex("([A-Za-z]{3})\\s*([0-9.,]+)").find(text) ?: return null
+        return m.groupValues[2].replace(",", "").toDoubleOrNull()?.let { Balance(m.groupValues[1].uppercase(), it) }
+    }
+
     internal fun messageId(body: String): String? = Regex("\"messageId\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.get(1)
 
     private suspend fun sendOnce(to: String, text: String): Pair<Result, Boolean> {

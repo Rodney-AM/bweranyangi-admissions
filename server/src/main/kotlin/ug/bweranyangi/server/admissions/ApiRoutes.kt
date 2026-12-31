@@ -430,4 +430,5 @@ private fun settingsView(s: AdmissionSettings, service: AdmissionsService, notif
     trackUrl = service.trackUrl,
     simulated = notifier.simulated,
     demoMessagesUrl = if (notifier.simulated) config.publicUrl.trimEnd('/') + "/demo/messages" else null,
+    smsCreditLow = ug.bweranyangi.server.common.SmsCredit.low,
 )

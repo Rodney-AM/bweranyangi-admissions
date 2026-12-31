@@ -390,6 +390,13 @@ private fun Dashboard(api: BwerasApi, platform: PortalPlatform, compact: Boolean
         }
     }
 
+    sv?.smsCreditLow?.let { credit ->
+        InfoStrip(
+            "SMS credit is low: $credit left. Top up the school's Africa's Talking account, or messages to parents will stop.",
+            Brand.ErrBg, Brand.Err,
+        )
+    }
+
     ClassSwitcher(group, counts) { g ->
         group = g
         query = ""
@@ -1787,6 +1794,7 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
     var interviewPlace by remember(s) { mutableStateOf(s.interviewPlace) }
     var interviewNote by remember(s) { mutableStateOf(s.interviewNote) }
     var smsCost by remember(s) { mutableStateOf(s.smsCostUgx.toString()) }
+    var lowCredit by remember(s) { mutableStateOf(s.smsLowCreditUgx.toString()) }
     var reportingReminders by remember(s) { mutableStateOf(s.reportingReminders) }
     var keepMonths by remember(s) { mutableStateOf(s.deleteUnsuccessfulAfterMonths.toString()) }
     var busy by remember { mutableStateOf(false) }
@@ -1875,6 +1883,11 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
             Checkbox(checked = remindOnDay, onCheckedChange = { remindOnDay = it })
             Text("Also remind on the deadline day", fontSize = 13.sp, color = Brand.Navy900)
         }
+        FieldPair(
+            compact,
+            { m -> FormField("Warn me when SMS credit falls below, UGX", lowCredit, { lowCredit = it.filter(Char::isDigit).take(8) }, null, m, keyboardType = KeyboardType.Number, hint = "The Director of Studies gets an SMS and email to top up Africa's Talking; 0 = never") },
+            { _ -> },
+        )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = notifyOnFee, onCheckedChange = { notifyOnFee = it })
             Text("When the fee is recorded, tell the parent the place is confirmed, with the reporting date and what to bring", fontSize = 13.sp, color = Brand.Navy900)
@@ -1950,6 +1963,7 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
                                         reportingTime = reportingTime.trim().ifEmpty { "8:00 am to 5:00 pm" },
                                         whatToBring = whatToBring.trim(), interviewPlace = interviewPlace.trim().ifEmpty { "Admissions Office" },
                                         interviewNote = interviewNote.trim(), smsCostUgx = smsCost.toLongOrNull() ?: 30,
+                                        smsLowCreditUgx = (lowCredit.toLongOrNull() ?: 30_000).coerceIn(0, 10_000_000),
                                         reportingReminders = reportingReminders,
                                         deleteUnsuccessfulAfterMonths = (keepMonths.toIntOrNull() ?: 12).coerceIn(0, 60),
                                     ),

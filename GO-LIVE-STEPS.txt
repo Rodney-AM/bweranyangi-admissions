@@ -28,12 +28,15 @@ STEPS
    - (for SMS) an Africa's Talking account; apply early for the sender name
 2. Install the Google Cloud command line on this PC:
    https://cloud.google.com/sdk/docs/install
-3. Run deploy\setup-cloud.bat and answer its questions.
-   It stores every password in Google Secret Manager, never in these files.
+3. Double-click go-live.bat (in this folder) and answer its questions.
+   It stores every password in Google Secret Manager, never in these files,
+   puts the site online at Google's free address and shows the first password.
 4. Sign in at <address>/portal/#/admissions as dos with the temporary password
    from the logs, choose a new password, set fees and bank details,
    then create the staff accounts.
-5. Connect the domain (see deploy\HOSTING-GUIDE.md, step 5).
-6. Updates later: deploy\deploy.bat. Busy days: deploy\season.bat on / off.
+5. Later, when convenient: connect the domain (see deploy\HOSTING-GUIDE.md, step 5),
+   set $PUBLIC_URL in deploy\settings.ps1 to it and run deploy\deploy.bat.
+6. Updates later: deploy\deploy.bat. (deploy\season.bat keeps the site awake; not needed - the first visitor after a
+   quiet spell waits a few seconds.)
 
 Full details: deploy\HOSTING-GUIDE.md

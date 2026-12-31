@@ -140,9 +140,11 @@ fun Application.bwerasModule(config: AppConfig) {
     }
     // Alerts when the server needs attention (disk, database, errors, SMS failing); see docs/ALERTS.md
     ug.bweranyangi.server.common.ErrorCounter.install()
-    val health = ug.bweranyangi.server.common.HealthWatch(config, db, smsService, emailService, {
-        auth.list().filter { it.role == Role.Admin && it.active }.mapNotNull { it.phone }
-    })
+    val health = ug.bweranyangi.server.common.HealthWatch(
+        config, db, smsService, emailService,
+        { auth.list().filter { it.role == Role.Admin && it.active }.mapNotNull { it.phone } },
+        lowCreditUgx = { runCatching { admissions.settings().smsLowCreditUgx }.getOrDefault(0) },
+    )
     launch {
         while (true) {
             kotlinx.coroutines.delay(10 * 60_000L)

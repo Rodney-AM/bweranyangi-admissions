@@ -145,6 +145,8 @@ data class AdmissionSettings(
     val interviewNote: String = "Please bring the latest report card, a pen, a pencil and a mathematical set.",
     /** Cost of one SMS page, used to price messages to a group */
     val smsCostUgx: Long = 30,
+    /** Warn the Director of Studies (SMS, email, dashboard) when the Africa's Talking credit falls below this (0 = never) */
+    val smsLowCreditUgx: Long = 30_000,
     /** S.5: girls in S.4 at Bweranyangi now come first on the waiting list and in lists sorted by results */
     val returningFirst: Boolean = false,
     /** The fees structure and the requirements list, printed with each admission letter (saved on their own) */
@@ -272,6 +274,8 @@ data class AdmissionSettingsView(
     /** Demo mode: SMS and email go to the demo phone / inbox at [demoMessagesUrl] */
     val simulated: Boolean = false,
     val demoMessagesUrl: String? = null,
+    /** Set when the Africa's Talking credit is below the Director's warning amount, e.g. "UGX 21,400 (checked 01 Jan 09:10)" */
+    val smsCreditLow: String? = null,
 )
 
 /**
