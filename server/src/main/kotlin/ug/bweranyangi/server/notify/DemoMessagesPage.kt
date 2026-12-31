@@ -216,7 +216,7 @@ private val PAGE = """
       seen.add('e' + m.seq);
       document.getElementById('read').innerHTML =
         '<h3>' + esc(m.subject) + '</h3>' +
-        '<div class="meta">From: ${JS_SHORT} Admissions &lt;admissions@bweranyangigirls.sc.ug&gt;<br>To: ' + esc(m.toName) + ' &lt;' + esc(m.to) + '&gt;<br>' + day(m.at) + ', ' + time(m.at) + ' • Ref ' + esc(m.reference) + '</div>' +
+        '<div class="meta">From: ${JS_SHORT} Admissions &lt;bweranyangisss@gmail.com&gt;<br>To: ' + esc(m.toName) + ' &lt;' + esc(m.to) + '&gt;<br>' + day(m.at) + ', ' + time(m.at) + ' • Ref ' + esc(m.reference) + '</div>' +
         '<iframe title="Email" sandbox src="/demo/messages/email/' + m.seq + '"></iframe>';
     }
   }
