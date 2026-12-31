@@ -36,7 +36,8 @@ STEPS
    then create the staff accounts.
 5. Later, when convenient: connect the domain (see deploy\HOSTING-GUIDE.md, step 5),
    set $PUBLIC_URL in deploy\settings.ps1 to it and run deploy\deploy.bat.
-6. Updates later: deploy\deploy.bat. (deploy\season.bat keeps the site awake; not needed - the first visitor after a
+6. Updates later: deploy\deploy.bat.
+   (deploy\season.bat keeps the site awake; not needed - the first visitor after a
    quiet spell waits a few seconds.)
 
 Full details: deploy\HOSTING-GUIDE.md
