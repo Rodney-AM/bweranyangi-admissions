@@ -20,10 +20,10 @@ import ug.bweranyangi.shared.school.School
  * Turned on by SMTP_HOST, SMTP_USER and SMTP_PASSWORD (SMTP_PORT 587 = STARTTLS, 465 = SSL).
  * For Gmail / Google Workspace use smtp.gmail.com with an app password.
  */
-class EmailService(private val config: AppConfig) {
+open class EmailService(private val config: AppConfig) {
     private val log = LoggerFactory.getLogger("Email")
 
-    val enabled: Boolean get() = config.emailEnabled
+    open val enabled: Boolean get() = config.emailEnabled
 
     private val session: Session by lazy {
         val props = Properties().apply {
@@ -44,7 +44,7 @@ class EmailService(private val config: AppConfig) {
     }
 
     /** [images]: pictures carried inside the email, by content id (the HTML shows them with "cid:<id>") */
-    suspend fun send(to: String, subject: String, body: String, html: String? = null, images: Map<String, ByteArray> = emptyMap()): SmsService.Result {
+    open suspend fun send(to: String, subject: String, body: String, html: String? = null, images: Map<String, ByteArray> = emptyMap()): SmsService.Result {
         if (!enabled) return SmsService.Result(false, "Email is not set up on the server")
         // A failure that may pass (mail server unreachable or busy) is tried again twice, after 2 and 5 seconds
         var last = SmsService.Result(false, "The email could not be sent")

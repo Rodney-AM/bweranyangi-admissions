@@ -50,6 +50,7 @@ import ug.bweranyangi.server.notify.EmailService
 import ug.bweranyangi.server.admissions.admissionLists
 import ug.bweranyangi.server.notify.ParentNotifier
 import ug.bweranyangi.server.notify.demoMessages
+import ug.bweranyangi.server.notify.trainingPages
 import ug.bweranyangi.server.notify.SmsService
 import ug.bweranyangi.server.web.FormState
 import ug.bweranyangi.server.web.aboutPage
@@ -127,7 +128,9 @@ fun Application.bwerasModule(config: AppConfig) {
     }.onFailure { log.warn("Could not protect stored ID numbers", it) }
     val smsService = SmsService(config)
     val emailService = EmailService(config)
-    val notifier = ParentNotifier(smsService, emailService, simulate = config.isDemo)
+    // Demo and training copies: real SMS and emails go only to training participants who joined from their phones
+    val trainingRoster = if (config.isDemo) ug.bweranyangi.server.notify.TrainingRoster(config.dataDir) else null
+    val notifier = ParentNotifier(smsService, emailService, simulate = config.isDemo, roster = trainingRoster)
     val admissions = AdmissionsService(repo, config, db, notifier)
     val followUp = ug.bweranyangi.server.admissions.FollowUpService(repo, admissions, notifier, db)
     // The Director of Studies signs in with a code from an authenticator app too (live site; not the demo)
@@ -459,6 +462,7 @@ fun Application.bwerasModule(config: AppConfig) {
         admissionsApi(admissions, followUp, config, auth, notifier)
         admissionLists(admissions, followUp)
         if (config.isDemo) demoMessages()
+        if (trainingRoster != null) trainingPages(trainingRoster, config.port, config.publicUrl, { smsService.enabled }, { emailService.enabled })
         publicApi(admissions, config)
         accountApi(auth)
         previewRoutes(auth)

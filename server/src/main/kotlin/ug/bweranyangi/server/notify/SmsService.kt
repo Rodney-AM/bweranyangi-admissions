@@ -17,11 +17,11 @@ import ug.bweranyangi.server.AppConfig
  * The username "sandbox" uses the free test environment (messages appear in the simulator only).
  * Without keys nothing is sent and the admissions office tells parents themselves.
  */
-class SmsService(private val config: AppConfig) {
+open class SmsService(private val config: AppConfig) {
     private val log = LoggerFactory.getLogger("Sms")
     private val client by lazy { HttpClient(CIO) { expectSuccess = false } }
 
-    val enabled: Boolean get() = config.smsEnabled
+    open val enabled: Boolean get() = config.smsEnabled
 
     /** Result of one send: [error] is null when the provider accepted the message; [messageId] matches its delivery report */
     data class Result(val sent: Boolean, val error: String?, val messageId: String? = null)
@@ -31,7 +31,7 @@ class SmsService(private val config: AppConfig) {
      * twice, after 1 and 3 seconds; a refusal of the message itself (a wrong number) is not. Texts sent while someone
      * waits at the gate go without retries.
      */
-    suspend fun send(to: String, text: String, retry: Boolean = true): Result {
+    open suspend fun send(to: String, text: String, retry: Boolean = true): Result {
         var last = Result(false, "SMS is not set up on the server")
         for ((attempt, wait) in (if (retry) listOf(0L, 1_000L, 3_000L) else listOf(0L)).withIndex()) {
             if (wait > 0) kotlinx.coroutines.delay(wait)

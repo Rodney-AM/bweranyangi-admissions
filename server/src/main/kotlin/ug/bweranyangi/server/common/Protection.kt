@@ -93,7 +93,7 @@ object ContentPolicy {
     const val INLINE = "$COMMON; script-src 'self' 'unsafe-inline'"
 
     /** Pages whose script is written into the page: the gate scanner and pass check, printable lists, the demo outbox */
-    private val inlinePaths = listOf("/gate-kiosk", "/pass/", "/staff/lists", "/demo/messages")
+    private val inlinePaths = listOf("/gate-kiosk", "/pass/", "/staff/lists", "/demo/messages", "/training")
 
     fun forPath(path: String): String = when {
         inlinePaths.any { path == it || path.startsWith(it) } -> INLINE
