@@ -1795,6 +1795,8 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
     var interviewNote by remember(s) { mutableStateOf(s.interviewNote) }
     var smsCost by remember(s) { mutableStateOf(s.smsCostUgx.toString()) }
     var lowCredit by remember(s) { mutableStateOf(s.smsLowCreditUgx.toString()) }
+    var topUpPhone by remember(s) { mutableStateOf(s.smsTopUpPhone) }
+    var topUpEmail by remember(s) { mutableStateOf(s.smsTopUpEmail) }
     var reportingReminders by remember(s) { mutableStateOf(s.reportingReminders) }
     var keepMonths by remember(s) { mutableStateOf(s.deleteUnsuccessfulAfterMonths.toString()) }
     var busy by remember { mutableStateOf(false) }
@@ -1885,8 +1887,13 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
         }
         FieldPair(
             compact,
-            { m -> FormField("Warn me when SMS credit falls below, UGX", lowCredit, { lowCredit = it.filter(Char::isDigit).take(8) }, null, m, keyboardType = KeyboardType.Number, hint = "The Director of Studies gets an SMS and email to top up Africa's Talking; 0 = never") },
+            { m -> FormField("Warn when SMS credit falls below, UGX", lowCredit, { lowCredit = it.filter(Char::isDigit).take(8) }, null, m, keyboardType = KeyboardType.Number, hint = "An SMS and email to whoever tops up Africa's Talking, and a notice on this dashboard; 0 = never") },
             { _ -> },
+        )
+        FieldPair(
+            compact,
+            { m -> FormField("Who tops up SMS credit: phone", topUpPhone, { topUpPhone = it.take(20) }, null, m, required = false, keyboardType = KeyboardType.Phone, hint = "Blank = the Director of Studies") },
+            { m -> FormField("Who tops up SMS credit: email", topUpEmail, { topUpEmail = it.take(120) }, null, m, required = false, keyboardType = KeyboardType.Email) },
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = notifyOnFee, onCheckedChange = { notifyOnFee = it })
@@ -1964,6 +1971,7 @@ private fun SettingsEditor(api: BwerasApi, view: AdmissionSettingsView, compact:
                                         whatToBring = whatToBring.trim(), interviewPlace = interviewPlace.trim().ifEmpty { "Admissions Office" },
                                         interviewNote = interviewNote.trim(), smsCostUgx = smsCost.toLongOrNull() ?: 30,
                                         smsLowCreditUgx = (lowCredit.toLongOrNull() ?: 30_000).coerceIn(0, 10_000_000),
+                                        smsTopUpPhone = topUpPhone.trim(), smsTopUpEmail = topUpEmail.trim(),
                                         reportingReminders = reportingReminders,
                                         deleteUnsuccessfulAfterMonths = (keepMonths.toIntOrNull() ?: 12).coerceIn(0, 60),
                                     ),

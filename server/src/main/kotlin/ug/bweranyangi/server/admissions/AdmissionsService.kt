@@ -907,6 +907,13 @@ class AdmissionsService(
         if (s.deadline.isNotBlank() && !Regex("""\d{4}-\d{2}-\d{2}""").matches(s.deadline)) throw BadRequestException("Deadline must be a date like 2026-12-15")
         if (s.daysToPay !in 1..120) throw BadRequestException("Days to pay must be between 1 and 120")
         if (s.deleteUnsuccessfulAfterMonths !in 0..60) throw BadRequestException("Keep old applications for 0 to 60 months (0 = keep them)")
+        ug.bweranyangi.shared.validation.ApplicationValidator.let { v ->
+            val p = s.smsTopUpPhone.trim().takeIf { it.isNotEmpty() }?.let { v.normalisePhone(it) }.orEmpty()
+            if (p.isNotEmpty() || s.smsTopUpEmail.isNotBlank()) {
+                v.contactError(p.ifEmpty { "+256700000000" }, "", s.smsTopUpEmail.trim())
+                    ?.let { throw BadRequestException("Who tops up SMS credit: " + it.replaceFirstChar { c -> c.lowercase() }) }
+            }
+        }
         if (s.closingDate.isNotBlank() && !Regex("""\d{4}-\d{2}-\d{2}""").matches(s.closingDate)) throw BadRequestException("Closing date must be a date like 2026-12-15")
         val clean = s.copy(
             bankName = s.bankName.trim().take(80), accountName = s.accountName.trim().take(120),

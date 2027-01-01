@@ -147,6 +147,9 @@ data class AdmissionSettings(
     val smsCostUgx: Long = 30,
     /** Warn the Director of Studies (SMS, email, dashboard) when the Africa's Talking credit falls below this (0 = never) */
     val smsLowCreditUgx: Long = 30_000,
+    /** Who tops up the SMS credit: the low-credit warning goes to this phone and email (blank = the Director of Studies) */
+    val smsTopUpPhone: String = "",
+    val smsTopUpEmail: String = "",
     /** S.5: girls in S.4 at Bweranyangi now come first on the waiting list and in lists sorted by results */
     val returningFirst: Boolean = false,
     /** The fees structure and the requirements list, printed with each admission letter (saved on their own) */

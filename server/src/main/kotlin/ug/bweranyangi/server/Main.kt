@@ -144,6 +144,12 @@ fun Application.bwerasModule(config: AppConfig) {
         config, db, smsService, emailService,
         { auth.list().filter { it.role == Role.Admin && it.active }.mapNotNull { it.phone } },
         lowCreditUgx = { runCatching { admissions.settings().smsLowCreditUgx }.getOrDefault(0) },
+        topUpContact = {
+            runCatching { admissions.settings() }.getOrNull()?.let { s ->
+                val p = s.smsTopUpPhone.trim().takeIf { it.isNotEmpty() }?.let(ug.bweranyangi.shared.validation.ApplicationValidator::normalisePhone).orEmpty()
+                p to s.smsTopUpEmail.trim()
+            } ?: ("" to "")
+        },
     )
     launch {
         while (true) {

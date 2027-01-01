@@ -56,6 +56,8 @@ class HealthWatch(
     private val diskFree: () -> Long = { File(config.dataDir).absoluteFile.let { it.mkdirs(); it.usableSpace } },
     /** The Director's "warn me below" amount for the SMS credit, UGX (0 = never) */
     private val lowCreditUgx: () -> Long = { 0 },
+    /** Who tops up the SMS credit (phone, email): the low-credit warning goes to them; blank = the usual alert contacts */
+    private val topUpContact: () -> Pair<String, String> = { "" to "" },
 ) {
     private val log = LoggerFactory.getLogger("Bweras")
     private val lastSent = mutableMapOf<String, Instant>()
@@ -173,20 +175,27 @@ class HealthWatch(
             if (last != null && last.isAfter(now.minusSeconds(repeat * 3600))) return
             lastSent[kind] = now
             active += kind
-            send("Server needs attention: $text", emailOnly)
+            send("Server needs attention: $text", emailOnly, kind)
         } else if (kind in active) {
             active -= kind
             lastSent.remove(kind)
-            send(if (kind == "credit") "Back to normal: the SMS credit has been topped up (${creditText()})." else "Back to normal: the ${if (kind == "sms") "SMS" else kind} problem has cleared.", emailOnly)
+            send(if (kind == "credit") "Back to normal: the SMS credit has been topped up (${creditText()})." else "Back to normal: the ${if (kind == "sms") "SMS" else kind} problem has cleared.", emailOnly, kind)
         }
     }
 
-    private suspend fun send(text: String, emailOnly: Boolean) {
+    private suspend fun send(text: String, emailOnly: Boolean, kind: String = "") {
         val time = ZonedDateTime.ofInstant(clock(), KAMPALA).format(DateTimeFormatter.ofPattern("d MMM, HH:mm"))
         val message = "Bweranyangi admissions ($time): $text"
         sent += message
         log.warn("ALERT {}", message)
         if (config.isDemo) return
+        // The SMS credit warning goes to whoever tops up the credit, when the Director of Studies has named them
+        val (topUpPhone, topUpEmail) = if (kind == "credit") topUpContact() else ("" to "")
+        if (topUpPhone.isNotBlank() || topUpEmail.isNotBlank()) {
+            if (topUpPhone.isNotBlank() && sms.enabled) sms.send(topUpPhone, Sms.limit(message), retry = false)
+            if (topUpEmail.isNotBlank() && email.enabled) email.send(topUpEmail, "Bweranyangi admissions: SMS credit", "$message\n\nServer: ${config.publicUrl}")
+            return
+        }
         if (!emailOnly && sms.enabled) {
             val phones = config.alertPhones.ifEmpty { directorPhones() }
             phones.distinct().forEach { sms.send(it, Sms.limit(message), retry = false) }

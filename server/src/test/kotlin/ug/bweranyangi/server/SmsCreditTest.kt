@@ -26,10 +26,11 @@ class SmsCreditTest {
 
     private class FakeSms(config: AppConfig, var left: Double) : SmsService(config) {
         val sent = mutableListOf<String>()
+        val to = mutableListOf<String>()
         var asked = 0
         override val enabled = true
         override suspend fun balance(): Balance { asked++; return Balance("UGX", left) }
-        override suspend fun send(to: String, text: String, retry: Boolean): Result { sent += text; return Result(true, null) }
+        override suspend fun send(to: String, text: String, retry: Boolean): Result { sent += text; this.to += to; return Result(true, null) }
     }
 
     @Test fun `low credit warns the Director once a day, shows on the dashboard, and clears after a top-up`() = runBlocking<Unit> {
@@ -66,6 +67,17 @@ class SmsCreditTest {
         watch.check(); watch.check()
         assertEquals(1, sms.asked)
         assertTrue(watch.sent.isEmpty())
+    }
+
+    @Test fun `the warning goes to whoever tops up the credit, not the Director, when they are named`() = runBlocking<Unit> {
+        val sms = FakeSms(config, 5_000.0)
+        val watch = HealthWatch(
+            config, db, sms, EmailService(config), { listOf("+256772000001") }, { now }, { 50_000L * 1024 * 1024 }, { 30_000 },
+            { "+256701999888" to "" },
+        )
+        watch.check()
+        assertEquals(1, sms.sent.size)
+        assertEquals(listOf("+256701999888"), sms.to)
     }
 
     @Test fun `the balance answer from Africa's Talking is read`() {
