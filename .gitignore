@@ -32,3 +32,6 @@ _check*/
 # guide pictures are made by screenshots.js
 tools/guide/*.png
 tools/guide/how-to-apply.pdf
+
+# Admissions test reports (test-admissions.bat)
+test-results/
