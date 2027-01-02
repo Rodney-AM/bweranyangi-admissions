@@ -735,7 +735,15 @@ class AdmissionsService(
             ?: ug.bweranyangi.server.common.SchoolTime.today().plusDays(s.daysToPay.coerceIn(1, 120).toLong()).toString()
 
     /** Records (or undoes) the bank receipt for the commitment fee - this confirms the place */
-    fun recordFee(id: String, r: FeeReceiptRequest, by: UserProfile): Application? {
+    fun recordFee(id: String, r: FeeReceiptRequest, by: UserProfile): Application? = synchronized(feeLock) { recordFeeLocked(id, r, by) }
+
+    /**
+     * Two officers recording the same slip number for two girls at the same moment: the check for a reused slip and
+     * the save happen one at a time, so the second is refused (on this server; the live site normally runs one).
+     */
+    private val feeLock = Any()
+
+    private fun recordFeeLocked(id: String, r: FeeReceiptRequest, by: UserProfile): Application? {
         val app = repo.find(id) ?: return null
         if (app.status != ApplicationStatus.Admitted) throw BadRequestException("Only admitted learners pay the commitment fee")
         val fee = app.commitmentFee ?: CommitmentFee(settings().feeFor(app.entryClass), dueDate(settings()))

@@ -88,6 +88,25 @@ class ContactsRemindersCleanupTest {
         assertEquals(officer.fullName, again.by)
     }
 
+    @Test fun `the same bank slip recorded for two girls at the same moment is accepted only once`() = runBlocking<Unit> {
+        repeat(10) { round ->
+            val a = "s1-2027-c${100 + round * 2}"; val b = "s1-2027-c${101 + round * 2}"
+            repo.save(app(100 + round * 2)); repo.save(app(101 + round * 2))
+            service.decide(a, ApplicationStatus.Admitted, null, dos, notifyParent = false)
+            service.decide(b, ApplicationStatus.Admitted, null, dos, notifyParent = false)
+            val slip = FeeReceiptRequest("SAME-$round", 500_000, today.toString())
+            val start = java.util.concurrent.CountDownLatch(1)
+            val results = listOf(a, b).map { id ->
+                java.util.concurrent.CompletableFuture.supplyAsync {
+                    start.await()
+                    runCatching { service.recordFee(id, slip, officer) }.isSuccess
+                }
+            }
+            start.countDown()
+            assertEquals(1, results.count { it.get() }, "round $round: exactly one of the two is accepted")
+        }
+    }
+
     // ---------------------------------------------------------------- reporting day reminders
 
     @Test fun `parents are reminded 7 and 2 days before reporting day, once each`() = runBlocking<Unit> {
