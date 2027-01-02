@@ -27,7 +27,7 @@ echo ==============================================================
 echo.
 echo PART 1 of 2: the built-in tests (5 to 15 minutes the first time)
 echo.
-powershell -NoProfile -ExecutionPolicy Bypass -Command "cmd /c '.\gradlew.bat :shared:jvmTest :server:test --tests ug.bweranyangi.server.admissions.* --tests ug.bweranyangi.server.notify.* --tests ug.bweranyangi.server.SmsCreditTest --tests ug.bweranyangi.server.OversightTest --tests ug.bweranyangi.server.DeliveryAndBackupTest --console=plain --continue 2>&1' | Tee-Object -FilePath '%REPORT%'"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "cmd /c '.\gradlew.bat :shared:jvmTest :server:test --tests ug.bweranyangi.server.admissions.* --tests ug.bweranyangi.server.notify.* --tests ug.bweranyangi.server.SmsCreditTest --tests ug.bweranyangi.server.OversightTest --tests ug.bweranyangi.server.DeliveryAndBackupTest --console=plain --continue 2>&1' | ForEach-Object { $_; Add-Content -LiteralPath '%REPORT%' -Value "$_" -Encoding UTF8 }"
 findstr /C:"BUILD SUCCESSFUL" "%REPORT%" >nul && (set PART1=PASSED) || (set PART1=FAILED - see the report, and server\build\reports\tests\test\index.html)
 echo.
 echo Part 1: %PART1%
@@ -66,7 +66,7 @@ if errorlevel 1 (
 echo   Running the checks...
 echo. >> "%REPORT%"
 echo ===== PART 2: full run ===== >> "%REPORT%"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "python tools\e2e\admissions_check.py http://localhost:8099 'test-results\admissions-%STAMP%.json' 2>&1 | Tee-Object -FilePath '%REPORT%' -Append; exit $LASTEXITCODE"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "python tools\e2e\admissions_check.py http://localhost:8099 'test-results\admissions-%STAMP%.json' 2>&1 | ForEach-Object { "$_"; Add-Content -LiteralPath '%REPORT%' -Value "$_" -Encoding UTF8 }; exit $LASTEXITCODE"
 if errorlevel 1 (set PART2=FAILED - the FAIL lines above show which checks) else (set PART2=PASSED)
 for /f "usebackq delims=" %%s in (`findstr /C:"checks passed" "%REPORT%"`) do set PART2=%PART2% ^(%%s^)
 
