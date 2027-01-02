@@ -236,7 +236,30 @@ data class ReportClassRow(
 )
 
 @Serializable
-data class CountRow(val label: String, val count: Int, val admitted: Int = 0)
+data class CountRow(
+    val label: String,
+    val count: Int,
+    val admitted: Int = 0,
+    /** Commitment fee paid (place confirmed) */
+    val confirmed: Int = 0,
+    val reported: Int = 0,
+)
+
+/** Places offered in a class that were not taken up, and why */
+@Serializable
+data class NotTakenUpRow(
+    val classLabel: String,
+    /** Admitted, including places later released */
+    val offered: Int,
+    val confirmed: Int,
+    val feeNotPaid: Int,
+    val withdrew: Int,
+    val otherReason: Int,
+    /** Admitted, fee not received yet, place not released */
+    val stillUnpaid: Int,
+    /** Place confirmed but she has not reported (after reporting day) */
+    val didNotReport: Int = 0,
+)
 
 /** Results spread for one class: S.1 by PLE division, S.5 by combination */
 @Serializable
@@ -252,6 +275,11 @@ data class AdmissionsReport(
     /** Applications by previous school, most first */
     val schools: List<CountRow>,
     val grades: List<GradeSpread>,
+    /** S.1 applicants by primary school, most first */
+    val primarySchools: List<CountRow> = emptyList(),
+    /** S.5 applicants by O-level school, most first */
+    val oLevelSchools: List<CountRow> = emptyList(),
+    val notTakenUp: List<NotTakenUpRow> = emptyList(),
     val generatedAt: String,
 )
 
@@ -316,40 +344,112 @@ object FollowUpMessages {
 
     // ---------------------------------------------------------------- place confirmed (fee received), with the reporting date
 
+    /**
+     * The fee is recorded: the place is confirmed and the admission letter (only printed now) is ready. The parent is
+     * told to come to the school to collect it, with the bank receipt - that comes first; the reporting date is added
+     * when it fits (it is on the letter, and the reminders give it too).
+     */
     fun confirmedSms(app: Application, r: ReportingInfo, trackUrl: String): String {
         val c = app.entryClass.label
+        val collect = "Please come to the school with the bank receipt to collect the admission letter."
+        val collect2 = "Come to the school with the bank receipt to collect the admission letter."
+        val collect3 = "Collect the admission letter at the school."
         return ParentMessages.fitSms(app) { n ->
-            if (r.date.isNotBlank()) listOf(
-                "$P The commitment fee for $n has been received and her $c place is CONFIRMED. Reporting: ${date(r.date)}, ${r.time}.",
-                "$P Fee received. The $c place of $n is CONFIRMED. Reporting: ${date(r.date)}, ${r.time}.",
-                "$P Fee received. The $c place of $n is CONFIRMED. Reporting: ${date(r.date)}.",
-            ) else listOf(
-                "$P The commitment fee for $n has been received and her $c place is CONFIRMED. We will send you the reporting date.",
-                "$P Fee received. The $c place of $n is CONFIRMED. We will send you the reporting date.",
-                "$P Fee received. The $c place of $n is CONFIRMED.",
+            val when1 = if (r.date.isNotBlank()) " Reporting: ${date(r.date)}." else ""
+            listOfNotNull(
+                "$P Fee received. The $c place of $n is CONFIRMED. $collect$when1",
+                "$P Fee received. The $c place of $n is CONFIRMED. $collect2$when1",
+                "$P Fee received. $c place of $n CONFIRMED. $collect2$when1",
+                "$P Fee received. The $c place of $n is CONFIRMED. $collect",
+                "$P Fee received. The $c place of $n is CONFIRMED. $collect2",
+                "$P Fee received. $c place of $n CONFIRMED. $collect2",
+                "$P Fee received. $c place of $n CONFIRMED. Come to the school to collect the admission letter.",
+                "$P Fee received. $c place of $n CONFIRMED. $collect3",
             )
         }
     }
 
-    fun confirmedEmail(app: Application, r: ReportingInfo, trackUrl: String): ParentEmail = ParentEmail(
-        subject = "Place confirmed - ${name(app)} (${app.entryClass.label})",
+    /** Where and when to collect the letter, from the school's own collection instructions (without "After paying,") */
+    internal fun collectionSentence(s: AdmissionSettings): String {
+        val own = s.collectionInstructions.trim().replace(Regex("""^after paying,?\s*""", RegexOption.IGNORE_CASE), "")
+            .replaceFirstChar { it.uppercase() }
+        return own.ifEmpty { "Please come to the school's Admissions Office with the bank receipt to collect the admission letter." }
+    }
+
+    fun confirmedEmail(app: Application, r: ReportingInfo, trackUrl: String, s: AdmissionSettings = AdmissionSettings()): ParentEmail = ParentEmail(
+        subject = "Place confirmed: collect the admission letter - ${name(app)} (${app.entryClass.label})",
         title = "Confirmation of admission to ${app.entryClass.label}: ${name(app)}",
         greeting = greeting(app),
         parts = listOfNotNull(
             EmailPart.Paragraph("We acknowledge receipt of the commitment fee for ${name(app)}. Her place in ${app.entryClass.label} at ${S.NAME} is now confirmed.", strong = true),
+            EmailPart.Heading("Collect the admission letter"),
+            EmailPart.Paragraph(ParentEmail.tidy(collectionSentence(s).let { if (it.contains("receipt", ignoreCase = true)) it else "$it Please bring the bank receipt." })),
+            EmailPart.Paragraph("You will receive the admission letter together with the fees structure and the requirements list. Please collect them before the reporting day."),
             EmailPart.Details(listOfNotNull(
                 app.admissionNumber?.let { "Admission number" to it },
                 "Reporting date" to (if (r.date.isNotBlank()) longDate(r.date) else "To be communicated"),
                 "Reporting time" to r.time,
                 "Reference number" to app.id,
             )),
-            EmailPart.Paragraph("If you have not yet collected the admission letter, please collect it from the school's Admissions Office, with the fees structure and the requirements list. Bring the bank receipt for the commitment fee."),
             if (r.whatToBring.isNotEmpty()) EmailPart.Heading("What to bring on the reporting day") else null,
             if (r.whatToBring.isNotEmpty()) EmailPart.Bullets(r.whatToBring.map { ParentEmail.tidy(it).removeSuffix(".") }) else null,
             EmailPart.Paragraph("We look forward to welcoming her to ${S.NAME}."),
             EmailPart.Link("Track the application", trackUrl),
         ),
     )
+
+    // ---------------------------------------------------------------- reporting day reminder (7 and 2 days before)
+
+    /** What she brings: the admission letter first, the parent's ID when the school does not have it yet, then the school's list */
+    fun reportingChecklist(app: Application, r: ReportingInfo): List<String> = buildList {
+        add("The admission letter")
+        if (app.guardian.idPending) add("The parent's National ID or passport (the school has not recorded it yet)")
+        r.whatToBring.map { ParentEmail.tidy(it).removeSuffix(".") }
+            .filterNot { it.contains("admission letter", ignoreCase = true) || it.contains("commitment fee", ignoreCase = true) }
+            .forEach { add(it) }
+    }
+
+    fun reportingReminderSms(app: Application, r: ReportingInfo): String {
+        val c = app.entryClass.label
+        val id = app.guardian.idPending
+        return ParentMessages.fitSms(app) { n ->
+            val start = "$P Reminder: $n reports to $c on ${date(r.date)}, ${r.time}."
+            val start2 = "$P Reminder: $n reports to $c on ${date(r.date)}."
+            listOfNotNull(
+                if (id) "$start Bring the admission letter, the requirements and the parent's ID." else "$start Bring the admission letter and the items on the requirements list.",
+                if (id) "$start Bring the admission letter and the parent's ID." else "$start Bring the admission letter and the requirements.",
+                if (id) "$start2 Bring the admission letter and the parent's ID." else "$start2 Bring the admission letter and the requirements.",
+                "$start2 Bring the admission letter.",
+                start2,
+            )
+        }
+    }
+
+    fun reportingReminderEmail(app: Application, r: ReportingInfo, s: AdmissionSettings): ParentEmail {
+        val level = SchoolLevel.of(app.entryClass)
+        val needs = s.requirements.itemsFor(level)
+        return ParentEmail(
+            subject = "Reporting day ${date(r.date)} - ${name(app)} (${app.entryClass.label})",
+            title = "Reporting day reminder: ${name(app)}",
+            greeting = greeting(app),
+            parts = listOfNotNull(
+                EmailPart.Paragraph("This is a reminder that ${name(app)} reports to ${S.NAME} for ${app.entryClass.label} on ${longDate(r.date)}.", strong = true),
+                EmailPart.Details(listOfNotNull(
+                    "Reporting date" to longDate(r.date),
+                    "Reporting time" to r.time,
+                    app.admissionNumber?.let { "Admission number" to it },
+                    app.house?.takeIf { it.isNotBlank() }?.let { "House" to it },
+                    app.stream?.takeIf { it.isNotBlank() }?.let { "Stream" to it },
+                )),
+                EmailPart.Heading("Please bring"),
+                EmailPart.Bullets(reportingChecklist(app, r)),
+                if (needs.isNotEmpty()) EmailPart.Heading("From the requirements list (${level.short})") else null,
+                if (needs.isNotEmpty()) EmailPart.Bullets(needs.map { if (it.quantity.isBlank()) it.item.trim() else "${it.item.trim()} (${it.quantity.trim()})" }) else null,
+                if (needs.isNotEmpty() && s.requirements.notes.isNotBlank()) EmailPart.Paragraph(s.requirements.notes.trim()) else null,
+                EmailPart.Paragraph("If you have not yet collected the admission letter, please collect it from the school's Admissions Office before the reporting day. For any questions, please call ${S.PHONE}."),
+            ),
+        )
+    }
 
     // ---------------------------------------------------------------- place released
 

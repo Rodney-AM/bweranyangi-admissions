@@ -690,7 +690,7 @@ fun AdmissionsReportCard(api: BwerasApi, platform: PortalPlatform) {
 
     SectionCard(
         title = "Admissions report",
-        subtitle = "Applications and places by class, results, districts and previous schools, for the board or the head teacher.",
+        subtitle = "Applications and places by class, places not taken up, and where applicants come from (districts, primary and O-level schools), for the board or the head teacher.",
         action = {
             ActionButton("PDF", null) { open("pdf") }
             ActionButton("Excel", null) { open("xlsx") }
@@ -708,17 +708,32 @@ fun AdmissionsReportCard(api: BwerasApi, platform: PortalPlatform) {
             listOf(c.classLabel, "${c.applied}", "${c.admitted}", "${c.confirmed}", "${c.reported}", "${c.waitlisted}", "${c.notAdmitted}", "${c.released}", formatUgx(c.feeCollectedUgx).removePrefix("UGX "))
         }
         SimpleTable(head, rows, boldLast = true)
+        if (r.notTakenUp.isNotEmpty()) {
+            Text("Places not taken up", color = Brand.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            SimpleTable(
+                listOf("Class", "Offered", "Paid", "Fee not paid", "Withdrew", "Other", "Still unpaid", "Did not report"),
+                r.notTakenUp.map { n -> listOf(n.classLabel, "${n.offered}", "${n.confirmed}", "${n.feeNotPaid}", "${n.withdrew}", "${n.otherReason}", "${n.stillUnpaid}", "${n.didNotReport}") },
+                boldLast = true,
+            )
+        }
+        Text("Where applicants come from (Paid = commitment fee received)", color = Brand.Navy900, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Top districts", color = Brand.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 CountTable(r.districts.take(10))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Top previous schools", color = Brand.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                CountTable(r.schools.take(10))
+                Text("Top primary schools (S.1)", color = Brand.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                CountTable(r.primarySchools.take(10))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                r.grades.filter { it.rows.isNotEmpty() }.forEach { g ->
+                Text("Top O-level schools (S.5)", color = Brand.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                CountTable(r.oLevelSchools.take(10))
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.Top) {
+            r.grades.filter { it.rows.isNotEmpty() }.forEach { g ->
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("${g.classLabel} by ${g.exam}", color = Brand.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     CountTable(g.rows)
                 }
@@ -728,18 +743,20 @@ fun AdmissionsReportCard(api: BwerasApi, platform: PortalPlatform) {
 }
 
 @Composable
-private fun CountTable(rows: List<CountRow>) = SimpleTable(listOf("", "Applied", "Admitted"), rows.map { listOf(it.label, "${it.count}", "${it.admitted}") })
+private fun CountTable(rows: List<CountRow>) =
+    if (rows.isEmpty()) Text("None yet", color = Brand.Muted, fontSize = 12.sp)
+    else SimpleTable(listOf("", "Applied", "Admitted", "Paid"), rows.map { listOf(it.label, "${it.count}", "${it.admitted}", "${it.confirmed}") }, firstWeight = 2.6f)
 
 @Composable
-private fun SimpleTable(head: List<String>, rows: List<List<String>>, boldLast: Boolean = false) {
+private fun SimpleTable(head: List<String>, rows: List<List<String>>, boldLast: Boolean = false, firstWeight: Float = 2f) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.dp, Ws.Line, RoundedCornerShape(8.dp))) {
         Row(Modifier.fillMaxWidth().background(Brand.Navy50).padding(horizontal = 10.dp, vertical = 6.dp)) {
-            head.forEachIndexed { i, h -> Text(h, Modifier.weight(if (i == 0) 2f else 1f), color = Brand.Navy900, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            head.forEachIndexed { i, h -> Text(h, Modifier.weight(if (i == 0) firstWeight else 1f), color = Brand.Navy900, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         rows.forEachIndexed { ri, row ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp)) {
                 row.forEachIndexed { i, v ->
-                    Text(v, Modifier.weight(if (i == 0) 2f else 1f), color = Ws.Ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (boldLast && ri == rows.lastIndex) FontWeight.Bold else FontWeight.Normal)
+                    Text(v, Modifier.weight(if (i == 0) firstWeight else 1f).padding(end = if (i == 0) 8.dp else 0.dp), color = Ws.Ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (boldLast && ri == rows.lastIndex) FontWeight.Bold else FontWeight.Normal)
                 }
             }
         }

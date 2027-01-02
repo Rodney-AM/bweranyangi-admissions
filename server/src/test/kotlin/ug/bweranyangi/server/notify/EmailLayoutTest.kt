@@ -42,7 +42,7 @@ class EmailLayoutTest {
             "4-regret" to ParentMessages.regretEmail(app),
             "5-admission" to ParentMessages.admissionEmail(app, s, track),
             "6-reminder" to FollowUpMessages.feeReminderEmail(app, s, track, false),
-            "7-confirmed" to FollowUpMessages.confirmedEmail(app, r, track),
+            "7-confirmed" to FollowUpMessages.confirmedEmail(app, r, track, s),
             "8-released" to FollowUpMessages.releasedEmail(app, ReleaseReason.FeeNotPaid),
             "9-interview" to FollowUpMessages.interviewEmail(app, i, track),
             "10-group" to FollowUpMessages.groupEmail(app, "Bweranyangi Girls' S.S: Dear parent of {name}, the reporting date has moved to monday 15 february  2027 ."),

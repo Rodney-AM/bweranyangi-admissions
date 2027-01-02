@@ -24,16 +24,16 @@ $BACKUP_COPY_REGION = "africa-south1"
 # $true = kept awake all the time (about $13 a month) - e.g. only on the first days of admissions (season.bat on).
 $ALWAYS_AWAKE = $false
 
-# The address parents will use. Until the domain is connected, use the run.app address
-# that the first deploy prints (e.g. https://bweras-abc123-ew.a.run.app).
-$PUBLIC_URL = "https://portal.bweranyangigirls.sc.ug"
+# The address parents will use. "auto" = Google's free address (https://bweras-...run.app) for the first start;
+# connect-domain.bat (run by go-live.bat) then connects bweranyangigirls.sc.ug and www. and sets it here.
+$PUBLIC_URL = "auto"
 
 # --- Optional: SMS (Africa's Talking). Leave $SMS_USERNAME empty to switch SMS off.
 $SMS_USERNAME  = ""          # e.g. "bweranyangi" (or "sandbox" for testing)
 $SMS_SENDER_ID = ""          # registered sender name, e.g. "BWERANYANGI" (optional)
 
 # --- Optional: email through the school's mail account. Leave $SMTP_HOST empty to switch email off.
-$SMTP_HOST = ""              # e.g. "smtp.gmail.com"
+$SMTP_HOST = "smtp.gmail.com"
 $SMTP_PORT = "587"
-$SMTP_USER = ""              # e.g. "admissions@bweranyangigirls.sc.ug"
-$MAIL_FROM = ""              # usually the same as SMTP_USER
+$SMTP_USER = "bweranyangisss@gmail.com"
+$MAIL_FROM = "bweranyangisss@gmail.com"

@@ -4,7 +4,9 @@ cd /d "%~dp0"
 if not exist build-logs mkdir build-logs
 rem This edition uses port 8081 so it can run beside the full platform (8080)
 set PORT=8081
-set PUBLIC_URL=http://localhost:8081
+if not defined PUBLIC_URL set PUBLIC_URL=http://localhost:8081
+rem start-training.bat sets BWERAS_OPEN_PAGE to open the training phones page instead
+if not defined BWERAS_OPEN_PAGE set BWERAS_OPEN_PAGE=http://localhost:8081
 
 where java >nul 2>nul
 if errorlevel 1 if not defined JAVA_HOME goto nojava
@@ -23,11 +25,11 @@ if errorlevel 1 (
 echo.
 echo Starting the Bweranyangi website (Kotlin / Ktor).
 echo The first run downloads Gradle and libraries and builds the web portal - allow 10-20 minutes.
-echo Chrome opens http://localhost:8081 when the server is ready.
+echo Chrome opens %BWERAS_OPEN_PAGE% when the server is ready.
 echo Keep this window open. Close it to stop the website.
 echo.
 rem run-desktop.bat sets BWERAS_NO_BROWSER: it starts the website for the desktop app, so Chrome is not opened
-if not defined BWERAS_NO_BROWSER start "" /b powershell -NoProfile -Command "for($i=0;$i -lt 600;$i++){try{Invoke-WebRequest -UseBasicParsing http://localhost:8081/health -TimeoutSec 2 | Out-Null; Start-Process chrome http://localhost:8081; break}catch{Start-Sleep 2}}"
+if not defined BWERAS_NO_BROWSER start "" /b powershell -NoProfile -Command "for($i=0;$i -lt 600;$i++){try{Invoke-WebRequest -UseBasicParsing http://localhost:8081/health -TimeoutSec 2 | Out-Null; Start-Process chrome $env:BWERAS_OPEN_PAGE; break}catch{Start-Sleep 2}}"
 powershell -NoProfile -ExecutionPolicy Bypass -Command "& .\gradlew.bat :server:run --console=plain 2>&1 | Tee-Object -FilePath build-logs\website.log"
 goto end
 

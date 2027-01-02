@@ -68,7 +68,10 @@ fun Route.admissionsApi(service: AdmissionsService, followUp: FollowUpService, c
         get("/stats") {
             if (!call.isStaff(config, auth)) return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
             // Staff opening the dashboard also sends any commitment fee reminders that are due (at most every 30 minutes)
-            call.application.launch { runCatching { followUp.sendFeeReminders() } }
+            call.application.launch {
+                runCatching { followUp.sendFeeReminders() }
+                runCatching { followUp.sendReportingReminders() }
+            }
             call.respond(service.stats(call.group()))
         }
 
@@ -236,6 +239,13 @@ fun Route.admissionsApi(service: AdmissionsService, followUp: FollowUpService, c
             call.answer { service.setParentId(call.parameters["id"].orEmpty(), body.nin, body.passport, user) }
         }
 
+        /** The office corrects the parent's phone numbers and email, and can send the last SMS again to the new number */
+        post("/{id}/contact") {
+            val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+            val body = call.receive<ug.bweranyangi.shared.model.ContactRequest>()
+            call.answer { service.updateContact(call.parameters["id"].orEmpty(), body, user) }
+        }
+
         /** Walk-in: a learner entered by the office, admitted straight away by default */
         post("/walk-in") {
             val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
@@ -296,6 +306,20 @@ fun Route.admissionsApi(service: AdmissionsService, followUp: FollowUpService, c
     get("/api/v1/admissions/report") {
         call.staffUser(config, auth) ?: return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
         call.respond(followUp.report())
+    }
+
+    /** The clean-out of old applications: what it will delete next; and running it now (Director of Studies) */
+    get("/api/v1/admissions/cleanup") {
+        call.staffUser(config, auth) ?: return@get call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+        call.respond(followUp.cleanupInfo())
+    }
+    post("/api/v1/admissions/cleanup") {
+        val user = call.staffUser(config, auth) ?: return@post call.respond(HttpStatusCode.Unauthorized, ApiError("Please sign in with an admissions staff account"))
+        call.answer {
+            if (user.role != ug.bweranyangi.shared.account.Role.Admin) throw ForbiddenException("Only the Director of Studies can delete old applications")
+            followUp.cleanOut(user.fullName, force = true)
+            followUp.cleanupInfo()
+        }
     }
 
     /** Admissions overview dashboard figures */
@@ -406,4 +430,5 @@ private fun settingsView(s: AdmissionSettings, service: AdmissionsService, notif
     trackUrl = service.trackUrl,
     simulated = notifier.simulated,
     demoMessagesUrl = if (notifier.simulated) config.publicUrl.trimEnd('/') + "/demo/messages" else null,
+    smsCreditLow = ug.bweranyangi.server.common.SmsCredit.low,
 )

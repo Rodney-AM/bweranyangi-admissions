@@ -41,8 +41,20 @@ object ReportExport {
             r.grades.filter { it.rows.isNotEmpty() }.forEach { g ->
                 add(Table("${g.classLabel} applicants by ${g.exam}", "", listOf(g.exam.replaceFirstChar { it.uppercase() }, "Applied", "Admitted"), g.rows.map { listOf(it.label, it.count.toString(), it.admitted.toString()) }, setOf(1, 2)))
             }
-            add(Table("Applications by district", "The parent's district, most applications first.", listOf("District", "Applied", "Admitted"), r.districts.map { listOf(it.label, it.count.toString(), it.admitted.toString()) }, setOf(1, 2)))
-            add(Table("Applications by previous school", "The 40 schools with the most applications.", listOf("Previous school", "Applied", "Admitted"), r.schools.map { listOf(it.label, it.count.toString(), it.admitted.toString()) }, setOf(1, 2)))
+            if (r.notTakenUp.isNotEmpty()) add(
+                Table(
+                    "Places not taken up", "Offered = admitted, including places released later. Did not report = place confirmed, reporting day passed, not ticked in.",
+                    listOf("Class", "Offered", "Confirmed (paid)", "Fee not paid", "Parent withdrew", "Other reason", "Still unpaid", "Did not report"),
+                    r.notTakenUp.map { n -> listOf(n.classLabel, n.offered, n.confirmed, n.feeNotPaid, n.withdrew, n.otherReason, n.stillUnpaid, n.didNotReport).map { it.toString() } },
+                    (1..7).toSet(),
+                ),
+            )
+            val head = listOf("Applied", "Admitted", "Paid", "Reported")
+            fun rows(list: List<ug.bweranyangi.shared.model.CountRow>) = list.map { listOf(it.label, it.count.toString(), it.admitted.toString(), it.confirmed.toString(), it.reported.toString()) }
+            add(Table("Where applicants come from: districts", "The parent's district, most applications first. Paid = commitment fee received.", listOf("District") + head, rows(r.districts), (1..4).toSet()))
+            if (r.primarySchools.isNotEmpty()) add(Table("S.1 applicants by primary school", "The 40 primary schools with the most S.1 applications.", listOf("Primary school") + head, rows(r.primarySchools), (1..4).toSet()))
+            if (r.oLevelSchools.isNotEmpty()) add(Table("S.5 applicants by O-level school", "The 40 schools with the most S.5 applications.", listOf("O-level school") + head, rows(r.oLevelSchools), (1..4).toSet()))
+            add(Table("All applications by previous school", "The 40 schools with the most applications, every class.", listOf("Previous school") + head, rows(r.schools), (1..4).toSet()))
         }
     }
 

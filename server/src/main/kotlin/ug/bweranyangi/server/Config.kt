@@ -30,7 +30,7 @@ data class AppConfig(
     val smtpPort: Int = 587,
     val smtpUser: String? = null,
     val smtpPassword: String? = null,
-    /** Sender address, e.g. admissions@bweranyangigirls.sc.ug (defaults to the SMTP user) */
+    /** Sender address, e.g. bweranyangisss@gmail.com, the school's email (defaults to the SMTP user) */
     val mailFrom: String? = null,
     /** BWERAS_FILES_IN_DB=true: keep a copy of uploaded files in the database (hosting whose disk is wiped on restart) */
     val filesInDb: Boolean = false,

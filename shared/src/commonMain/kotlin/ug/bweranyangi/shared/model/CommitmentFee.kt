@@ -64,6 +64,8 @@ enum class NoticeKind(val label: String) {
     Interview("Interview or test"),
     /** A message the school sent to a group of parents */
     Group("Message from the school"),
+    /** Reporting day is near: the date, the time and what to bring */
+    ReportingReminder("Reporting day reminder"),
 }
 
 /** A message sent to the parent (or a note that the office told them itself) */
@@ -143,11 +145,20 @@ data class AdmissionSettings(
     val interviewNote: String = "Please bring the latest report card, a pen, a pencil and a mathematical set.",
     /** Cost of one SMS page, used to price messages to a group */
     val smsCostUgx: Long = 30,
+    /** Warn the Director of Studies (SMS, email, dashboard) when the Africa's Talking credit falls below this (0 = never) */
+    val smsLowCreditUgx: Long = 30_000,
+    /** Who tops up the SMS credit: the low-credit warning goes to this phone and email (blank = the Director of Studies) */
+    val smsTopUpPhone: String = "",
+    val smsTopUpEmail: String = "",
     /** S.5: girls in S.4 at Bweranyangi now come first on the waiting list and in lists sorted by results */
     val returningFirst: Boolean = false,
     /** The fees structure and the requirements list, printed with each admission letter (saved on their own) */
     val fees: FeesStructure = FeesStructure(),
     val requirements: RequirementsList = RequirementsList(),
+    /** Remind the parents of confirmed girls 7 days and 2 days before reporting day (SMS and email) */
+    val reportingReminders: Boolean = true,
+    /** Applications that did not end in a place are deleted this many months after the last change (0 = keep them) */
+    val deleteUnsuccessfulAfterMonths: Int = 12,
 ) {
     /** The reporting details for a class, blank date when not set */
     fun reportingFor(cls: EntryClass): ReportingInfo = ReportingInfo(
@@ -211,6 +222,28 @@ data class ReturningRequest(val verified: Boolean)
 @Serializable
 data class ParentIdRequest(val nin: String = "", val passport: String = "")
 
+/** The office corrects the parent's phone numbers and email (POST /api/v1/applications/{id}/contact) */
+@Serializable
+data class ContactRequest(
+    val phone: String,
+    val altPhone: String = "",
+    val email: String = "",
+    /** Send the last SMS again to the corrected number */
+    val resendLastSms: Boolean = false,
+)
+
+/** What the clean-out of old applications will delete next, and what it did last */
+@Serializable
+data class CleanupInfo(
+    /** 0 = switched off */
+    val months: Int,
+    /** Applications that would be deleted if it ran now */
+    val due: Int,
+    val dueByClass: List<CountRow> = emptyList(),
+    val lastRunAt: String? = null,
+    val lastDeleted: Int = 0,
+)
+
 /** Reporting day: the code on an admission letter, typed or from a QR scanner */
 @Serializable
 data class LetterLookupRequest(val code: String)
@@ -244,6 +277,8 @@ data class AdmissionSettingsView(
     /** Demo mode: SMS and email go to the demo phone / inbox at [demoMessagesUrl] */
     val simulated: Boolean = false,
     val demoMessagesUrl: String? = null,
+    /** Set when the Africa's Talking credit is below the Director's warning amount, e.g. "UGX 21,400 (checked 01 Jan 09:10)" */
+    val smsCreditLow: String? = null,
 )
 
 /**
