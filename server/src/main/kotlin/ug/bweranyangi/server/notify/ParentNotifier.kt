@@ -18,13 +18,21 @@ import ug.bweranyangi.shared.model.ParentNotice
 class ParentNotifier(
     private val sms: SmsService,
     private val email: EmailService,
-    /** Demo mode: a channel that is not set up is simulated (shown on the demo phone / inbox page) */
+    /**
+     * Demo mode: every message is shown on the demo phone / inbox page. Real SMS and emails go only to the training
+     * participants on [roster] (and only when an SMS or mail account is set up); never to the sample applicants.
+     */
     private val simulate: Boolean = false,
+    private val roster: TrainingRoster? = null,
 ) {
     private val log = LoggerFactory.getLogger("ParentNotifier")
 
-    private val simulateSms get() = simulate && !sms.enabled
-    private val simulateEmail get() = simulate && !email.enabled
+    private val simulateSms get() = simulate
+    private val simulateEmail get() = simulate
+
+    /** May this message really be sent? Live: yes. Demo: only to a training participant. */
+    private fun realSms(phone: String) = sms.enabled && (!simulate || roster?.allowsPhone(phone) == true)
+    private fun realEmail(address: String) = email.enabled && (!simulate || roster?.allowsEmail(address) == true)
 
     /** True when anything is simulated (shown as a banner on the dashboard) */
     val simulated get() = simulateSms || simulateEmail
@@ -72,9 +80,18 @@ class ParentNotifier(
 
     /** The same SMS again (an automatic retry of one that was not delivered); null when SMS is not set up */
     suspend fun smsAgain(app: Application, kind: NoticeKind, text: String, by: String): ParentNotice? {
-        if (!sms.enabled) return null
-        val r = sms.send(app.guardian.phone, text)
-        return ParentNotice(NoticeChannel.Sms, kind, app.guardian.phone, text, Instant.now().toString(), by, r.sent, r.error, providerId = r.messageId)
+        val phone = app.guardian.phone
+        val now = Instant.now().toString()
+        if (realSms(phone)) {
+            val r = sms.send(phone, text)
+            if (simulate) DemoOutbox.add("sms", phone, app.guardian.fullName, null, text, now, kind.label, app.id, real = true, realError = r.error)
+            return ParentNotice(NoticeChannel.Sms, kind, phone, text, now, by, r.sent, r.error, providerId = r.messageId)
+        }
+        if (simulateSms) {
+            DemoOutbox.add("sms", phone, app.guardian.fullName, null, text, now, kind.label, app.id)
+            return ParentNotice(NoticeChannel.Sms, kind, phone, text, now, by, delivered = true, simulated = true)
+        }
+        return null
     }
 
     private suspend fun send(
@@ -91,8 +108,9 @@ class ParentNotifier(
         val out = mutableListOf<ParentNotice>()
         if (!useSms) {
             // this message goes by email only
-        } else if (sms.enabled) {
+        } else if (realSms(app.guardian.phone)) {
             val r = sms.send(app.guardian.phone, smsText)
+            if (simulate) DemoOutbox.add("sms", app.guardian.phone, app.guardian.fullName, null, smsText, now, kind.label, app.id, real = true, realError = r.error)
             out += ParentNotice(NoticeChannel.Sms, kind, app.guardian.phone, smsText, now, by, r.sent, r.error, providerId = r.messageId)
         } else if (simulateSms) {
             DemoOutbox.add("sms", app.guardian.phone, app.guardian.fullName, null, smsText, now, kind.label, app.id)
@@ -102,8 +120,9 @@ class ParentNotifier(
         }
         val address = app.guardian.email?.trim()?.takeIf { it.contains('@') && useEmail }
         if (address != null) {
-            if (email.enabled) {
+            if (realEmail(address)) {
                 val r = email.send(address, subject, emailText, EmailHtml.render(message), mapOf(EmailHtml.BADGE_ID to EmailHtml.badge))
+                if (simulate) DemoOutbox.add("email", address, app.guardian.fullName, subject, emailText, now, kind.label, app.id, EmailHtml.render(message, badgeSrc = "/static/brand/email-badge.png"), real = true, realError = r.error)
                 out += ParentNotice(NoticeChannel.Email, kind, address, subject, now, by, r.sent, r.error)
             } else if (simulateEmail) {
                 DemoOutbox.add("email", address, app.guardian.fullName, subject, emailText, now, kind.label, app.id, EmailHtml.render(message, badgeSrc = "/static/brand/email-badge.png"))

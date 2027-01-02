@@ -54,6 +54,9 @@ or change access at any time.
 A copy of the database is saved automatically every night and kept for 30 days. Uploaded files are stored
 safely in Google's storage. Nothing for the school to do.
 
+Applications that did not end in a place are deleted automatically 12 months after they last changed (Fees &
+settings, "Old applications"). Girls who were admitted are never deleted.
+
 ## When to call the developer
 - The website does not open, or shows an error for more than a few minutes.
 - SMS or emails to parents stop arriving.

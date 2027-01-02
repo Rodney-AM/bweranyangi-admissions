@@ -214,6 +214,8 @@ data class Application(
     val released: ReleasedPlace? = null,
     /** The admission letter: made automatically on admission, checked by its code / QR code */
     val letter: AdmissionLetter? = null,
+    /** Reporting day reminders already sent ("7" and "2": days before) */
+    val reportingReminders: List<String> = emptyList(),
     val createdAt: String,
     val updatedAt: String,
 ) {

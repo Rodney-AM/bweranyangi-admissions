@@ -160,6 +160,22 @@ class BwerasApi(
             setBody(ug.bweranyangi.shared.model.ParentIdRequest(nin, passport))
         }.orThrow().body()
 
+    /** The office corrects the parent's phone numbers and email; optionally sends the last SMS again to the new number */
+    suspend fun updateContact(id: String, request: ug.bweranyangi.shared.model.ContactRequest): Application =
+        client.post("$api/applications/$id/contact") {
+            auth()
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }.orThrow().body()
+
+    /** The clean-out of old applications: what is due, when it last ran */
+    suspend fun cleanupInfo(): ug.bweranyangi.shared.model.CleanupInfo =
+        client.get("$api/admissions/cleanup") { auth() }.orThrow().body()
+
+    /** Director of Studies: delete the applications that are due now */
+    suspend fun runCleanup(): ug.bweranyangi.shared.model.CleanupInfo =
+        client.post("$api/admissions/cleanup") { auth() }.orThrow().body()
+
     /** Reporting day: the admitted learner whose admission letter has this code (typed, or a scanned QR address) */
     suspend fun lookupLetter(code: String): Application =
         client.post("$api/applications/letter-lookup") {

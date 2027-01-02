@@ -30,8 +30,8 @@ object School {
 
     const val PHONE = "0485 443460"
     const val PHONE_E164 = "+256485443460"
-    // TODO confirm: the website shows info@bweranyangigirls.sc.ug and info@bweranyangi.sc.ug
-    const val EMAIL = "info@bweranyangigirls.sc.ug"
+    /** The school's email (confirmed by the school, Jan 2027) */
+    const val EMAIL = "bweranyangisss@gmail.com"
     const val POSTAL = "P.O. Box 72, Bushenyi - Uganda"
     const val WEBSITE = "https://bweranyangigirls.sc.ug"
     const val UNEB_CENTRE = "TODO" // not published on the website

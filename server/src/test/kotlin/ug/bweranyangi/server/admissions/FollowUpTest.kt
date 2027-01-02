@@ -149,7 +149,11 @@ class FollowUpTest {
         assertFailsWith<BadRequestException> { follow.markReported("s1-2027-t1", true, officer) }
         val paid = service.recordFee("s1-2027-t1", FeeReceiptRequest("R1", 300_000, today.toString()), officer)!!
         val told = follow.afterFeeRecorded(paid, officer)
-        assertTrue(told.notices.any { it.kind == NoticeKind.Confirmed && it.message.contains("8 Feb 2027") })
+        // The parent is told to come to the school, with the bank receipt, to collect the admission letter
+        assertTrue(told.notices.any { it.kind == NoticeKind.Confirmed && it.message.contains("CONFIRMED") && it.message.contains("collect the admission letter") })
+        // ...and the email gives the reporting date
+        val rep = service.settings().reportingFor(told.entryClass)
+        assertTrue(ug.bweranyangi.shared.model.FollowUpMessages.confirmedEmail(told, rep, "t", service.settings()).text.contains("8 February 2027"))
         // Recording again does not text again
         assertEquals(told.notices.size, follow.afterFeeRecorded(told, officer).notices.size)
         val r = follow.markReported("s1-2027-t1", true, officer)

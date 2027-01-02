@@ -25,14 +25,20 @@ object DemoOutbox {
         val reference: String,
         /** Emails: the laid-out email as the parent's mail app shows it (served at /demo/messages/email/{seq}) */
         @kotlinx.serialization.Transient val html: String? = null,
+        /** A real copy was also sent (to a training participant); [realError] when the provider refused it */
+        val real: Boolean = false,
+        val realError: String? = null,
     )
 
     private const val MAX = 500
     private val seq = AtomicLong(0)
     private val messages = CopyOnWriteArrayList<Message>()
 
-    fun add(channel: String, to: String, toName: String, subject: String?, body: String, at: String, kind: String, reference: String, html: String? = null) {
-        messages += Message(seq.incrementAndGet(), channel, to, toName, subject, body, at, kind, reference, html)
+    fun add(
+        channel: String, to: String, toName: String, subject: String?, body: String, at: String, kind: String, reference: String,
+        html: String? = null, real: Boolean = false, realError: String? = null,
+    ) {
+        messages += Message(seq.incrementAndGet(), channel, to, toName, subject, body, at, kind, reference, html, real, realError)
         while (messages.size > MAX) messages.removeAt(0)
     }
 

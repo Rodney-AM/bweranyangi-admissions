@@ -50,6 +50,7 @@ import ug.bweranyangi.server.notify.EmailService
 import ug.bweranyangi.server.admissions.admissionLists
 import ug.bweranyangi.server.notify.ParentNotifier
 import ug.bweranyangi.server.notify.demoMessages
+import ug.bweranyangi.server.notify.trainingPages
 import ug.bweranyangi.server.notify.SmsService
 import ug.bweranyangi.server.web.FormState
 import ug.bweranyangi.server.web.aboutPage
@@ -127,7 +128,9 @@ fun Application.bwerasModule(config: AppConfig) {
     }.onFailure { log.warn("Could not protect stored ID numbers", it) }
     val smsService = SmsService(config)
     val emailService = EmailService(config)
-    val notifier = ParentNotifier(smsService, emailService, simulate = config.isDemo)
+    // Demo and training copies: real SMS and emails go only to training participants who joined from their phones
+    val trainingRoster = if (config.isDemo) ug.bweranyangi.server.notify.TrainingRoster(config.dataDir) else null
+    val notifier = ParentNotifier(smsService, emailService, simulate = config.isDemo, roster = trainingRoster)
     val admissions = AdmissionsService(repo, config, db, notifier)
     val followUp = ug.bweranyangi.server.admissions.FollowUpService(repo, admissions, notifier, db)
     // The Director of Studies signs in with a code from an authenticator app too (live site; not the demo)
@@ -137,9 +140,17 @@ fun Application.bwerasModule(config: AppConfig) {
     }
     // Alerts when the server needs attention (disk, database, errors, SMS failing); see docs/ALERTS.md
     ug.bweranyangi.server.common.ErrorCounter.install()
-    val health = ug.bweranyangi.server.common.HealthWatch(config, db, smsService, emailService, {
-        auth.list().filter { it.role == Role.Admin && it.active }.mapNotNull { it.phone }
-    })
+    val health = ug.bweranyangi.server.common.HealthWatch(
+        config, db, smsService, emailService,
+        { auth.list().filter { it.role == Role.Admin && it.active }.mapNotNull { it.phone } },
+        lowCreditUgx = { runCatching { admissions.settings().smsLowCreditUgx }.getOrDefault(0) },
+        topUpContact = {
+            runCatching { admissions.settings() }.getOrNull()?.let { s ->
+                val p = s.smsTopUpPhone.trim().takeIf { it.isNotEmpty() }?.let(ug.bweranyangi.shared.validation.ApplicationValidator::normalisePhone).orEmpty()
+                p to s.smsTopUpEmail.trim()
+            } ?: ("" to "")
+        },
+    )
     launch {
         while (true) {
             kotlinx.coroutines.delay(10 * 60_000L)
@@ -203,6 +214,8 @@ fun Application.bwerasModule(config: AppConfig) {
             kotlinx.coroutines.delay(5 * 60_000L)
             runCatching { followUp.sendFeeReminders() }.onFailure { log.warn("Fee reminders failed", it) }
             runCatching { followUp.retryFailedSms() }.onFailure { log.warn("SMS retries failed", it) }
+            runCatching { followUp.sendReportingReminders() }.onFailure { log.warn("Reporting day reminders failed", it) }
+            runCatching { followUp.cleanOut("Automatic clean-out") }.onFailure { log.warn("Clean-out of old applications failed", it) }
             kotlinx.coroutines.delay(55 * 60_000L)
         }
     }
@@ -457,6 +470,7 @@ fun Application.bwerasModule(config: AppConfig) {
         admissionsApi(admissions, followUp, config, auth, notifier)
         admissionLists(admissions, followUp)
         if (config.isDemo) demoMessages()
+        if (trainingRoster != null) trainingPages(trainingRoster, config.port, config.publicUrl, { smsService.enabled }, { emailService.enabled })
         publicApi(admissions, config)
         accountApi(auth)
         previewRoutes(auth)
