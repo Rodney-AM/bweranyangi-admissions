@@ -378,7 +378,7 @@ def follow_up():
     f = requests.post(f"{API}/{a1}/fee", headers=off, json={"receiptNumber": "STB-E2E-001", "amountPaidUgx": 500000, "paidOn": today})
     check("Fees", "Record the commitment fee from the bank receipt: place confirmed", f.status_code == 200 and f.json()["commitmentFee"].get("status") == "Received", f.text[:150])
     sms = [m for m in outbox(s) if m["reference"] == a1 and m["channel"] == "sms"]
-    check("Messages", "Place-confirmed SMS with the reporting date sent (one SMS)", sms and sms_ok(sms[-1]) and "CONFIRMED" in sms[-1]["body"], sms[-1]["body"] if sms else "none")
+    check("Messages", "Place-confirmed SMS tells the parent to collect the admission letter (one SMS)", sms and sms_ok(sms[-1]) and "CONFIRMED" in sms[-1]["body"] and "collect the admission letter" in sms[-1]["body"], sms[-1]["body"] if sms else "none")
     other = [x for x in requests.get(API + "?group=s1", headers=off).json() if x["status"] == "Admitted" and x.get("commitmentFee", {}).get("status") != "Received"][0]
     r = requests.post(f"{API}/{other['id']}/fee", headers=off, json={"receiptNumber": "stb e2e 001", "amountPaidUgx": 500000, "paidOn": today})
     check("Fees", "The same bank slip cannot confirm a second learner's place", r.status_code == 400 and "already recorded" in r.text, r.text[:150])

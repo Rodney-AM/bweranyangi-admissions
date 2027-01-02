@@ -376,7 +376,7 @@ class FollowUpService(
         val s = service.settings()
         if (!s.notifyOnFee || !notifier.anyEnabled || app.notices.any { it.kind == NoticeKind.Confirmed && it.delivered }) return app
         val r = s.reportingFor(app.entryClass)
-        val notices = notifier.custom(app, NoticeKind.Confirmed, FollowUpMessages.confirmedSms(app, r, service.trackUrl), FollowUpMessages.confirmedEmail(app, r, service.trackUrl), by.fullName)
+        val notices = notifier.custom(app, NoticeKind.Confirmed, FollowUpMessages.confirmedSms(app, r, service.trackUrl), FollowUpMessages.confirmedEmail(app, r, service.trackUrl, s), by.fullName)
         return service.addNotices(app.id, notices) ?: app
     }
 

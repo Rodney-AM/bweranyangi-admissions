@@ -7,6 +7,7 @@ import ug.bweranyangi.shared.model.AdmissionSettings
 import ug.bweranyangi.shared.model.Application
 import ug.bweranyangi.shared.model.ApplicationStatus
 import ug.bweranyangi.shared.model.CommitmentFee
+import ug.bweranyangi.shared.model.EmailPart
 import ug.bweranyangi.shared.model.EntryClass
 import ug.bweranyangi.shared.model.FollowUpMessages
 import ug.bweranyangi.shared.model.Guardian
@@ -61,6 +62,18 @@ class MessagesTest {
     private fun interview(note: String) = Interview(
         InterviewKind.Both, "2026-12-22", "9:00 am", "Admissions Office, Main Block", note, "Director of Studies", "2026-12-15T00:00:00Z",
     )
+
+    @Test
+    fun theFeeConfirmationAlwaysSaysToCollectTheLetter() {
+        names.forEach { n ->
+            listOf("2027-02-08", "").forEach { d ->
+                val sms = FollowUpMessages.confirmedSms(app(n), ReportingInfo(d, "8:00 am to 5:00 pm", emptyList()), liveTrack)
+                assertTrue("CONFIRMED" in sms && "collect the admission letter" in sms && "bank receipt" in sms, "for $n: $sms")
+            }
+        }
+        val mail = FollowUpMessages.confirmedEmail(app(names.first()), ReportingInfo("2027-02-08", "8:00 am", emptyList()), liveTrack, settings)
+        assertTrue(mail.parts.any { it is EmailPart.Paragraph && "collect the admission letter" in it.text && !it.text.startsWith("After") }, mail.text)
+    }
 
     @Test
     fun everySmsFitsInOneSms() {

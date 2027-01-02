@@ -344,34 +344,53 @@ object FollowUpMessages {
 
     // ---------------------------------------------------------------- place confirmed (fee received), with the reporting date
 
+    /**
+     * The fee is recorded: the place is confirmed and the admission letter (only printed now) is ready. The parent is
+     * told to come to the school to collect it, with the bank receipt - that comes first; the reporting date is added
+     * when it fits (it is on the letter, and the reminders give it too).
+     */
     fun confirmedSms(app: Application, r: ReportingInfo, trackUrl: String): String {
         val c = app.entryClass.label
+        val collect = "Please come to the school with the bank receipt to collect the admission letter."
+        val collect2 = "Come to the school with the bank receipt to collect the admission letter."
+        val collect3 = "Collect the admission letter at the school."
         return ParentMessages.fitSms(app) { n ->
-            if (r.date.isNotBlank()) listOf(
-                "$P The commitment fee for $n has been received and her $c place is CONFIRMED. Reporting: ${date(r.date)}, ${r.time}.",
-                "$P Fee received. The $c place of $n is CONFIRMED. Reporting: ${date(r.date)}, ${r.time}.",
-                "$P Fee received. The $c place of $n is CONFIRMED. Reporting: ${date(r.date)}.",
-            ) else listOf(
-                "$P The commitment fee for $n has been received and her $c place is CONFIRMED. We will send you the reporting date.",
-                "$P Fee received. The $c place of $n is CONFIRMED. We will send you the reporting date.",
-                "$P Fee received. The $c place of $n is CONFIRMED.",
+            val when1 = if (r.date.isNotBlank()) " Reporting: ${date(r.date)}." else ""
+            listOfNotNull(
+                "$P Fee received. The $c place of $n is CONFIRMED. $collect$when1",
+                "$P Fee received. The $c place of $n is CONFIRMED. $collect2$when1",
+                "$P Fee received. $c place of $n CONFIRMED. $collect2$when1",
+                "$P Fee received. The $c place of $n is CONFIRMED. $collect",
+                "$P Fee received. The $c place of $n is CONFIRMED. $collect2",
+                "$P Fee received. $c place of $n CONFIRMED. $collect2",
+                "$P Fee received. $c place of $n CONFIRMED. Come to the school to collect the admission letter.",
+                "$P Fee received. $c place of $n CONFIRMED. $collect3",
             )
         }
     }
 
-    fun confirmedEmail(app: Application, r: ReportingInfo, trackUrl: String): ParentEmail = ParentEmail(
-        subject = "Place confirmed - ${name(app)} (${app.entryClass.label})",
+    /** Where and when to collect the letter, from the school's own collection instructions (without "After paying,") */
+    internal fun collectionSentence(s: AdmissionSettings): String {
+        val own = s.collectionInstructions.trim().replace(Regex("""^after paying,?\s*""", RegexOption.IGNORE_CASE), "")
+            .replaceFirstChar { it.uppercase() }
+        return own.ifEmpty { "Please come to the school's Admissions Office with the bank receipt to collect the admission letter." }
+    }
+
+    fun confirmedEmail(app: Application, r: ReportingInfo, trackUrl: String, s: AdmissionSettings = AdmissionSettings()): ParentEmail = ParentEmail(
+        subject = "Place confirmed: collect the admission letter - ${name(app)} (${app.entryClass.label})",
         title = "Confirmation of admission to ${app.entryClass.label}: ${name(app)}",
         greeting = greeting(app),
         parts = listOfNotNull(
             EmailPart.Paragraph("We acknowledge receipt of the commitment fee for ${name(app)}. Her place in ${app.entryClass.label} at ${S.NAME} is now confirmed.", strong = true),
+            EmailPart.Heading("Collect the admission letter"),
+            EmailPart.Paragraph(ParentEmail.tidy(collectionSentence(s).let { if (it.contains("receipt", ignoreCase = true)) it else "$it Please bring the bank receipt." })),
+            EmailPart.Paragraph("You will receive the admission letter together with the fees structure and the requirements list. Please collect them before the reporting day."),
             EmailPart.Details(listOfNotNull(
                 app.admissionNumber?.let { "Admission number" to it },
                 "Reporting date" to (if (r.date.isNotBlank()) longDate(r.date) else "To be communicated"),
                 "Reporting time" to r.time,
                 "Reference number" to app.id,
             )),
-            EmailPart.Paragraph("If you have not yet collected the admission letter, please collect it from the school's Admissions Office, with the fees structure and the requirements list. Bring the bank receipt for the commitment fee."),
             if (r.whatToBring.isNotEmpty()) EmailPart.Heading("What to bring on the reporting day") else null,
             if (r.whatToBring.isNotEmpty()) EmailPart.Bullets(r.whatToBring.map { ParentEmail.tidy(it).removeSuffix(".") }) else null,
             EmailPart.Paragraph("We look forward to welcoming her to ${S.NAME}."),
